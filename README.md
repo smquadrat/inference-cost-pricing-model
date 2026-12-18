@@ -1,5 +1,11 @@
 # Pricing inference cost into AI deals before approval
 
+**[Live app](https://inference-cost-pricing.streamlit.app/)** · [Pricing memo for a CFO](docs/pricing_memo.md) · [Sample approval memo (PDF)](docs/sample_approval_memo.pdf) · [Essay: Cheap tokens change who wins](https://sebastianquadrat.com/writing/cheap-tokens-change-who-wins/)
+
+[![CI](https://github.com/smquadrat/inference-cost-pricing-model/actions/workflows/ci.yml/badge.svg)](https://github.com/smquadrat/inference-cost-pricing-model/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0F172A.svg)](LICENSE)
+![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-475569.svg)
+
 I built a deal-desk pricing model in Python that adds inference cost to AI software deals before
 they go for approval. It works out gross margin at forecast usage and at up to four times forecast,
 tests the deal against four approval rules (gross margin, discount authority, CAC payback and a

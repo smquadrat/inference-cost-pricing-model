@@ -329,6 +329,11 @@ st.markdown(
     f"{pill(result.status)} &nbsp; <span style='color:{SLATE}'>{result.approver}</span></div>",
     unsafe_allow_html=True,
 )
+st.caption(
+    "By Sebastian Quadrat · "
+    "[Source on GitHub](https://github.com/smquadrat/inference-cost-pricing-model) · "
+    "[The essay this model supports](https://sebastianquadrat.com/writing/cheap-tokens-change-who-wins/)"
+)
 
 applied = st.session_state.get(key(k, "applied"))
 at_defaults = all(st.session_state.get(key(k, n)) == v for n, v in defaults.items())
