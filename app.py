@@ -953,6 +953,6 @@ with tabs[5]:
 
 st.markdown(
     "<div class='subtle' style='margin-top:28px'>All deals are synthetic. Model and product prices come from "
-    "public list pages, checked on 6 Dec 2026.</div>",
+    "public list pages, checked on December 6, 2026.</div>",
     unsafe_allow_html=True,
 )

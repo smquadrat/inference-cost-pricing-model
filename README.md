@@ -12,14 +12,14 @@ authority and fix an over-limit deal by pulling the discount back. On 2,430 synt
 - **43.7% of the deals the discount rule approved missed the 75% margin target** (29.6% to 57.2%
   across the three deal types), rising to 50.8% when usage doubled.
 - **Capping the discount fixed 11.6% of the deals outside policy. The model's changes fixed
-  83.3%.** Every deal it left open was a CAC payback breach, which its changes do not target.
+  83.3%.** Every deal the model left open was a CAC payback breach, which its changes do not target.
 - The discount rule rarely approved a deal below the 65% margin floor: 0.6% (2.7% when usage
   doubled).
 - The model's changes raised the median net price by 13.4% (9.3% to 19.4% by deal type). I did
   not model the effect on win rate.
 
 The deals and policy thresholds are synthetic. Model and product prices come from public list pages,
-checked on 6 Dec 2026. See [Limitations](#limitations) before reading anything into the figures.
+checked on December 6, 2026. See [Limitations](#limitations) before reading anything into the figures.
 
 The deal-desk example in my essay [Cheap tokens change who wins](https://sebastianquadrat.com/writing/cheap-tokens-change-who-wins/)
 comes from this model. [A short summary of the model](https://sebastianquadrat.com/work/#pricing) is on my website.
@@ -53,7 +53,7 @@ grid, not a real pipeline.
 ![How a deal is routed for approval](docs/diagrams/decision_flow.png)
 
 The overage floor is inference cost per unit divided by (1 - support cost share - target margin).
-At a 75% target and 4% support cost, a unit that costs $1.55 to serve has to sell for at least
+At a 75% target and 4% support cost, a unit that costs $1.546 to serve has to sell for at least
 $7.36.
 
 A few decisions behind the design:
