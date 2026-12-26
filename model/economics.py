@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -352,13 +353,8 @@ def _payback_months(cac: float, annual_gp: list[float]) -> float:
     return len(annual_gp) * MONTHS_PER_YEAR + (cac - cumulative) / tail
 
 
-def simulate_cohort_nrr(terms: DealTerms, costs: CostInputs, cohort: CohortAssumptions) -> CohortResult:
-    """Expected-value 3-year projection for one signed account.
-
-    Logo churn enters as survival probability. Year 1 reproduces the deal-desk
-    P&L exactly. Seat expansion is priced at the original discount; price
-    uplift applies to all recurring components and to the overage rate.
-    """
+def _cohort_rows(terms: DealTerms, costs: CostInputs, cohort: CohortAssumptions) -> list[dict[str, Any]]:
+    """Year-by-year rows of the cohort projection, without pandas (the search calls this often)."""
     base = price_deal(terms)
     unit_cost = costs.blended_cost_per_unit
     term_years = terms.contract_term_months / MONTHS_PER_YEAR
@@ -414,6 +410,22 @@ def simulate_cohort_nrr(terms: DealTerms, costs: CostInputs, cohort: CohortAssum
             }
         )
 
+    return rows
+
+
+def cohort_payback_months(terms: DealTerms, costs: CostInputs, cohort: CohortAssumptions) -> float:
+    """CAC payback from the cohort projection, the figure the PAY-01 check uses."""
+    return _payback_months(cohort.cac, [r["Gross Profit"] for r in _cohort_rows(terms, costs, cohort)])
+
+
+def simulate_cohort_nrr(terms: DealTerms, costs: CostInputs, cohort: CohortAssumptions) -> CohortResult:
+    """Expected-value 3-year projection for one signed account.
+
+    Logo churn enters as survival probability. Year 1 reproduces the deal-desk
+    P&L exactly. Seat expansion is priced at the original discount; price
+    uplift applies to all recurring components and to the overage rate.
+    """
+    rows = _cohort_rows(terms, costs, cohort)
     table = pd.DataFrame(rows).set_index("Year")
     payback = _payback_months(cohort.cac, table["Gross Profit"].tolist())
     # Show payback only in the year CAC is recovered.
@@ -548,7 +560,7 @@ def evaluate_guardrails(
 
     payback: float | None = None
     if cohort is not None:
-        payback = simulate_cohort_nrr(terms, costs, cohort).cac_payback_months
+        payback = cohort_payback_months(terms, costs, cohort)
         if payback <= policy.max_payback_months + _EPS:
             s, msg = DealStatus.COMPLIANT, f"CAC payback {_fmt_months(payback)} is within {policy.max_payback_months:.0f} months."
         elif payback <= policy.blocked_payback_months + _EPS:

@@ -1,0 +1,412 @@
+"""The workbench: compliant-terms search, generated copy, field registry and a headless app run.
+
+Generated copy is checked number by number against the model, so the first screen cannot
+drift from what the model computes.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from model import DealStatus, compute_unit_economics, evaluate_guardrails, load_scenarios, overage_floor
+from model.narrative import APPROVER_SHORT, SEARCH_EVIDENCE, deal_memo, flip_line, money, pct0, pct1, result_line, try_this
+from model.search import (
+    DEFAULT_CUSHION,
+    DEFAULT_OVERAGE_CAP,
+    overage_needed,
+    search_compliant_terms,
+    single_lever_tests,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+SCENARIOS = load_scenarios(ROOT / "scenarios")
+CODING = SCENARIOS["AI Coding: Seat + Compute"]
+VERTICAL = SCENARIOS["Applied AI: Vertical SaaS"]
+API = SCENARIOS["Enterprise API Commit"]
+
+
+def _copy(s, terms=None, policy=None, cohort=None, cushion=DEFAULT_CUSHION):
+    terms = terms or s.deal
+    policy = policy or s.policy
+    cohort = cohort or s.cohort
+    r = evaluate_guardrails(terms, s.costs, policy, cohort)
+    sr = search_compliant_terms(terms, s.costs, policy, cohort, cushion=cushion)
+    lv = single_lever_tests(terms, s.costs, policy, cohort, cushion=cushion)
+    return r, sr, lv, result_line(terms, r, sr, policy), flip_line(terms, s.costs, r, sr, policy, lv, cohort)
+
+
+# ---------------------------------------------------------------- search
+
+
+@pytest.mark.parametrize("s", list(SCENARIOS.values()), ids=list(SCENARIOS))
+def test_search_candidates_clear_policy_and_keep_list_prices(s):
+    sr = search_compliant_terms(s.deal, s.costs, s.policy, s.cohort)
+    for term, cand in sr.by_term.items():
+        assert cand is not None
+        assert cand.result.status is DealStatus.COMPLIANT
+        assert cand.gross_margin_pct >= s.policy.target_gm_pct + DEFAULT_CUSHION - 1e-9
+        assert cand.terms.contract_term_months == term
+        assert cand.terms.list_seat_price_monthly == s.deal.list_seat_price_monthly
+        assert cand.terms.overage_unit_price == s.deal.overage_unit_price
+        assert cand.terms.base_platform_fee_monthly == s.deal.base_platform_fee_monthly
+        assert cand.terms.overage_multiplier <= DEFAULT_OVERAGE_CAP + 1e-9
+        # The grid can't beat the closed form, and lands close to it.
+        assert cand.net_acv >= sr.analytic_min[term] - 0.01
+        assert cand.net_acv <= sr.analytic_min[term] * 1.01
+
+
+def test_coding_preset_cheapest_terms_by_term():
+    # Hand check: required net ACV = volume COGS / (1 - 4% support - 75.5%).
+    # 12 months: (51,928 inference + 18,000 infra + 15,000 onboarding) / 0.205 = $414,284.
+    sr = search_compliant_terms(CODING.deal, CODING.costs, CODING.policy, CODING.cohort)
+    assert sr.analytic_min[12] == pytest.approx(414_284, abs=1)
+    assert sr.by_term[12].net_acv == pytest.approx(414_300, abs=1)
+    assert sr.by_term[24].net_acv == pytest.approx(377_820, abs=1)
+    assert sr.by_term[36].net_acv == pytest.approx(366_420, abs=1)
+    assert sr.cheapest is sr.by_term[36]
+    assert sr.rise_pct(sr.cheapest) == pytest.approx(0.0647, abs=1e-3)
+    # Totals and the gap to the closed form are reported per term.
+    c36 = sr.by_term[36]
+    assert c36.total_contract_value == pytest.approx(c36.net_acv * 3)
+    assert c36.gap_to_analytic == pytest.approx(c36.net_acv - sr.analytic_min[36])
+    assert c36.total_gross_profit == pytest.approx(c36.result.economics.gross_profit * 3)
+    assert c36.binding.startswith("Quotable steps")
+
+
+@pytest.mark.parametrize("cap", [1.5, 2.0, 3.0])
+def test_search_never_quotes_overage_above_the_cap(cap):
+    for s in SCENARIOS.values():
+        sr = search_compliant_terms(s.deal, s.costs, s.policy, s.cohort, overage_cap=cap)
+        assert sr.overage_cap == cap
+        for cand in sr.candidates:
+            assert cand.terms.overage_multiplier <= cap + 1e-9
+        for lv in single_lever_tests(s.deal, s.costs, s.policy, s.cohort, overage_cap=cap):
+            assert lv.terms.overage_multiplier <= max(cap, s.deal.overage_multiplier) + 1e-9
+
+
+def test_search_reports_why_it_found_nothing():
+    # Overage list rate cut to a level where the floor is above 2x list: a price-book problem.
+    terms = CODING.deal.model_copy(update={"overage_unit_price": 3.0})
+    sr = search_compliant_terms(terms, CODING.costs, CODING.policy, CODING.cohort)
+    assert sr.cheapest is None and sr.reason_none == "floor"
+    r = evaluate_guardrails(terms, CODING.costs, CODING.policy, CODING.cohort)
+    line = result_line(terms, r, sr, CODING.policy)
+    assert "at or below 2x list" in line.sentence and "price book" in line.sentence
+    # The same deal clears with a 3x cap, and the package stays within it.
+    sr3 = search_compliant_terms(terms, CODING.costs, CODING.policy, CODING.cohort, overage_cap=3.0)
+    assert sr3.cheapest is not None and sr3.cheapest.terms.overage_multiplier <= 3.0 + 1e-9
+
+
+def test_zero_overage_rate_is_reported_as_a_price_book_gap():
+    # The seat-only stress test: usage past the pool is free, so only a price-book change clears the floor.
+    terms = VERTICAL.deal.model_copy(update={"overage_unit_price": 0.0})
+    sr = search_compliant_terms(terms, VERTICAL.costs, VERTICAL.policy, VERTICAL.cohort)
+    assert sr.cheapest is None and sr.reason_none == "no_rate"
+    r = evaluate_guardrails(terms, VERTICAL.costs, VERTICAL.policy, VERTICAL.cohort)
+    assert [c.code for c in r.checks if c.status is not DealStatus.COMPLIANT] == ["OVG-01"]
+    line = result_line(terms, r, sr, VERTICAL.policy)
+    assert "$0 list overage rate" in line.sentence and "target margin" not in line.sentence
+
+
+def test_zero_overage_rate_wins_over_other_reasons():
+    # Few seats: seat revenue alone also misses the bar, but the reported reason is still the free overage.
+    terms = VERTICAL.deal.model_copy(update={"overage_unit_price": 0.0, "committed_seats": 20})
+    sr = search_compliant_terms(terms, VERTICAL.costs, VERTICAL.policy, VERTICAL.cohort)
+    assert sr.cheapest is None and sr.reason_none == "no_rate"
+
+
+def test_compliant_flip_names_the_exact_discount_threshold():
+    # On random compliant deals, the flip names a discount that still passes, and the next point fails.
+    import numpy as np
+
+    from model.economics import GuardrailPolicy
+    from model.narrative import discount_flip
+    from model.robustness import draw_deal
+
+    rng = np.random.default_rng(5)
+    policy = GuardrailPolicy()
+    checked = 0
+    while checked < 40:
+        terms, costs, cohort = draw_deal(rng)
+        r = evaluate_guardrails(terms, costs, policy, cohort)
+        if r.status is not DealStatus.COMPLIANT:
+            continue
+        checked += 1
+        flip = discount_flip(terms, costs, policy, cohort)
+        assert flip is not None  # a 100% discount always breaks margin or the limit
+        room, codes = flip
+        at = evaluate_guardrails(terms.model_copy(update={"contract_discount_pct": room / 100}), costs, policy, cohort)
+        past = evaluate_guardrails(terms.model_copy(update={"contract_discount_pct": (room + 1) / 100}), costs, policy, cohort)
+        assert at.status is DealStatus.COMPLIANT and past.status is not DealStatus.COMPLIANT
+        assert codes == [c.code for c in past.checks if c.status is not DealStatus.COMPLIANT]
+        sr = search_compliant_terms(terms, costs, policy, cohort)
+        text = flip_line(terms, costs, r, sr, policy, [], cohort)
+        assert f"{room}%" in text and "no discount" not in text
+
+
+def test_memo_says_whether_the_discount_reaches_overage():
+    r, sr, lv, line, flip = _copy(CODING)
+    memo = deal_memo("AI coding", CODING.deal, r, line, flip, sr, lv, CODING.unit_label)
+    assert "Contract discount: 22% (does not apply to overage)" in memo
+    assert "overage at list" not in memo
+
+
+def test_changes_say_per_seat_on_seated_presets():
+    from model.search import describe_changes
+
+    after = CODING.deal.model_copy(update={"included_monthly_units": 1.5})
+    assert "units a month per seat" in describe_changes(CODING.deal, after)[0]
+
+
+def test_payback_can_bind_and_the_search_says_so():
+    cohort = CODING.cohort.model_copy(update={"cac": 400_000.0})
+    terms = CODING.deal.model_copy(update={"contract_term_months": 36, "contract_discount_pct": 0.29, "overage_multiplier": 1.6})
+    sr = search_compliant_terms(terms, CODING.costs, CODING.policy, cohort)
+    best = sr.cheapest
+    assert best is not None and best.binding == "CAC payback"
+    assert best.result.status is DealStatus.COMPLIANT
+    assert best.result.cac_payback_months <= CODING.policy.max_payback_months + 1e-9
+
+
+def test_floor_identity_marginal_overage_earns_target():
+    # At the floor rate, each added unit of overage earns exactly the target margin after support.
+    costs, policy = CODING.costs, CODING.policy
+    floor = overage_floor(costs, policy.target_gm_pct)
+    t = CODING.deal.model_copy(update={"overage_multiplier": floor / CODING.deal.overage_unit_price})
+    e1 = compute_unit_economics(t, costs)
+    e2 = compute_unit_economics(t.model_copy(update={"actual_monthly_units": t.actual_monthly_units + 1_000}), costs)
+    marginal_gp = e2.gross_profit - e1.gross_profit
+    marginal_rev = e2.net_acv - e1.net_acv
+    assert marginal_gp / marginal_rev == pytest.approx(policy.target_gm_pct)
+
+
+# ---------------------------------------------------------------- generated copy
+
+
+def test_result_line_numbers_match_the_model_for_the_coding_preset():
+    r, sr, _, line, _ = _copy(CODING)
+    e = r.economics
+    assert line.chip == "Needs sign-off"
+    assert line.sentence.startswith("Three of four checks fail")
+    for expected in (
+        pct1(e.gross_margin_pct),
+        pct0(CODING.deal.contract_discount_pct),
+        "$6.25",
+        f"${r.adjustments.overage_floor:.2f}",
+        money(sr.cheapest.net_acv),
+        pct1(sr.rise_pct(sr.cheapest)),
+        money(sr.cheapest.total_contract_value),
+    ):
+        assert expected in line.sentence, expected
+    assert line.detail == f"Keeping 12 months needs about {money(sr.by_term[12].net_acv)} a year."
+    assert "payback" not in line.sentence  # PAY-01 passes, so it is not named
+
+
+def test_result_line_names_only_failing_checks_and_counts_them():
+    for s in SCENARIOS.values():
+        r, _, _, line, _ = _copy(s)
+        failing = [c.code for c in r.checks if c.status is not DealStatus.COMPLIANT]
+        if not failing:
+            assert line.chip == "Auto-approves"
+            continue
+        assert ("discount is over" in line.sentence) == ("DSC-01" in failing)
+        assert ("floor" in line.sentence.split(". With")[0]) == (
+            "OVG-01" in failing or r.economics.gross_margin_pct < s.policy.floor_gm_pct
+        )
+
+
+def test_edge_case_inside_the_cushion():
+    # 24 months, 22% discount, 1.5x overage: margin 75.14%, between the target and target plus cushion.
+    terms = CODING.deal.model_copy(update={"contract_term_months": 24, "contract_discount_pct": 0.22, "overage_multiplier": 1.5})
+    r = evaluate_guardrails(terms, CODING.costs, CODING.policy, CODING.cohort)
+    assert r.status is DealStatus.COMPLIANT
+    assert 0.75 <= r.economics.gross_margin_pct < 0.755
+    _, _, _, line, _ = _copy(CODING, terms=terms)
+    assert line.tone == "edge"
+    assert "inside the 0.5-point cushion" in line.sentence
+
+
+def test_payback_only_breach_is_named():
+    cohort = CODING.cohort.model_copy(update={"cac": 900_000.0})
+    terms = CODING.deal.model_copy(update={"contract_term_months": 36, "contract_discount_pct": 0.29, "overage_multiplier": 1.6})
+    r, _, _, line, _ = _copy(CODING, terms=terms, cohort=cohort)
+    failing = [c.code for c in r.checks if c.status is not DealStatus.COMPLIANT]
+    assert failing == ["PAY-01"]
+    assert line.sentence.startswith("One of four checks fails: CAC payback")
+    assert "miss payback" in line.sentence and "exception" in line.sentence
+
+
+def test_flip_line_is_true():
+    # Coding: no single lever clears every check at the cushion.
+    _, _, levers, _, flip = _copy(CODING)
+    assert not any(lv.clears for lv in levers)
+    assert flip.startswith("Nearest flip: no single change clears all three failing checks.")
+    assert "1.90x list ($9.50 per unit)" in flip
+    over = next(lv for lv in levers if lv.lever == "overage")
+    assert over.failing == ["DSC-01"]
+    assert "22% discount over its 12-month limit of 20%" in flip
+    assert "A 24-month term raises that limit to 25%" in flip
+    assert CODING.policy.standard_discount_limit(24) == pytest.approx(0.25)
+    # API commit: nothing clears margin alone within the cap, and the flip gives the multiple it would need.
+    _, sr, levers, _, flip = _copy(API)
+    assert not any(lv.clears for lv in levers)
+    need = overage_needed(API.deal, API.costs, API.policy, DEFAULT_CUSHION)
+    assert need is not None and need > DEFAULT_OVERAGE_CAP
+    assert f"{need:.2f}x list, above the 2x cap" in flip
+    assert "A 36-month term leaves it short" in flip
+
+
+def test_try_this_loads_terms_that_auto_approve():
+    r, sr, _, _, _ = _copy(CODING)
+    tt = try_this(r, sr)
+    assert tt.terms is not None
+    after = evaluate_guardrails(tt.terms, CODING.costs, CODING.policy, CODING.cohort)
+    assert after.status is DealStatus.COMPLIANT
+    r, sr, _, _, _ = _copy(VERTICAL)
+    assert try_this(r, sr).seat_only
+
+
+def test_generated_copy_follows_voice_rules():
+    for s in SCENARIOS.values():
+        r, sr, _, line, flip = _copy(s)
+        for text in (line.sentence, line.detail, flip, try_this(r, sr).label, try_this(r, sr).explains):
+            assert "—" not in text and ";" not in text
+            assert ", and " not in text and ", or " not in text
+            assert "?" not in text
+            assert "'" not in text  # typographic apostrophes only
+
+
+def test_search_evidence_constants_are_rounded_model_figures():
+    assert SEARCH_EVIDENCE["deals"] == 2430
+    assert 0 < SEARCH_EVIDENCE["search_rise"] < SEARCH_EVIDENCE["fix_rise"]
+
+
+def test_memo_is_built_from_the_first_screen_objects():
+    for s in SCENARIOS.values():
+        r, sr, lv, line, flip = _copy(s)
+        memo = deal_memo(s.name, s.deal, r, line, flip, sr, lv, s.unit_label)
+        assert line.full in memo and flip in memo
+        assert f"Status: {line.chip} -> {APPROVER_SHORT[r.status]}" in memo
+        assert "NRR" not in memo and "seat price to" not in memo
+        assert "0.5-point cushion" in memo and "at most 2x list" in memo
+        for term, cand in sr.by_term.items():
+            if cand is not None:
+                assert f"{term} months: {money(cand.net_acv)} a year, {money(cand.total_contract_value)} in total" in memo
+        if sr.cheapest is not None and r.status is not DealStatus.COMPLIANT:
+            for change in sr.cheapest.changes:
+                assert change in memo
+        for lever in lv:
+            assert lever.description[1:] in memo
+
+
+# ---------------------------------------------------------------- registry and app
+
+
+def test_registry_round_trips_every_preset():
+    from ui.deal_fields import PRESETS, build_inputs, defaults_for
+
+    for key, name in PRESETS.items():
+        s = SCENARIOS[name]
+        terms, costs, cohort, policy, cushion = build_inputs(s, key, defaults_for(s, DEFAULT_CUSHION))
+        assert terms == s.deal
+        assert costs == s.costs
+        assert cohort == s.cohort
+        assert policy == s.policy
+        assert cushion == DEFAULT_CUSHION
+
+
+def _html(at) -> str:
+    return " ".join(h.proto.body for h in at.html)
+
+
+def test_app_runs_headless_and_try_this_round_trips():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
+    assert not at.exception
+    assert "Needs sign-off" in _html(at)
+    next(b for b in at.button if b.label.startswith("Try this")).click().run()
+    assert not at.exception
+    assert "Auto-approves" in _html(at)
+    next(b for b in at.button if b.label == "Reset").click().run()
+    assert "Needs sign-off" in _html(at)
+    # Vertical SaaS passes, so Try this zeroes overage. The change is shown and can be undone.
+    at.segmented_control(key="p").set_value("Vertical SaaS").run()
+    assert not at.exception and "Auto-approves" in _html(at)
+    before = _html(at)
+    next(b for b in at.button if b.label.startswith("Try this")).click().run()
+    assert not at.exception
+    assert "Overage is set to zero for this test" in _html(at)
+    next(b for b in at.button if b.label == "Undo").click().run()
+    assert not at.exception
+    assert "Overage is set to zero" not in _html(at)
+    assert _html(at) == before
+    at.segmented_control(key="p").set_value("API commit").run()
+    assert not at.exception
+    assert "One of four checks fails" in _html(at)
+    assert "Checked on 1,000 random deals and a 2,430-deal grid" in _html(at)
+
+
+def test_robustness_on_random_deals_matches_quoted_figures():
+    from model.narrative import ROBUSTNESS_EVIDENCE
+    from model.robustness import run_checks
+
+    r = run_checks()
+    assert r.cushion == DEFAULT_CUSHION and r.overage_cap == DEFAULT_OVERAGE_CAP
+    _assert_properties(r)
+    assert r.deals == ROBUSTNESS_EVIDENCE["deals"]
+    assert r.floor_identity_checked == ROBUSTNESS_EVIDENCE["floor_checked"]
+    assert r.usage_direction_checked == ROBUSTNESS_EVIDENCE["direction_checked"]
+    assert r.flagged == ROBUSTNESS_EVIDENCE["flagged"]
+    assert r.search_found == ROBUSTNESS_EVIDENCE["found"]
+    assert r.flagged - r.search_found == ROBUSTNESS_EVIDENCE["none"]
+    assert r.none_floor_above_cap == ROBUSTNESS_EVIDENCE["none_floor"]
+    assert r.longer_term_cheapest == ROBUSTNESS_EVIDENCE["longer_term"]
+    assert round(r.within_one_pct_of_analytic, 3) == ROBUSTNESS_EVIDENCE["within_one_pct"]
+    c = run_checks(correlated=True)
+    _assert_properties(c)
+    assert c.flagged == ROBUSTNESS_EVIDENCE["corr_flagged"]
+    assert c.search_found == ROBUSTNESS_EVIDENCE["corr_found"]
+
+
+def _assert_properties(r) -> None:
+    assert r.floor_identity_max_error < 1e-9
+    assert r.usage_direction_violations == 0
+    assert r.packages_failing_checks == 0
+    assert r.packages_changing_list_or_fee == 0
+    assert r.packages_above_cap == 0
+    assert r.packages_below_analytic == 0
+    assert r.independent_recompute_mismatches == 0
+    assert r.none_confirmed == r.flagged - r.search_found
+
+
+@pytest.mark.parametrize("cap", [1.5, 3.0])
+def test_cap_sensitivity_matches_quoted_figures(cap):
+    from model.narrative import CAP_SENSITIVITY
+    from model.robustness import run_checks
+
+    r = run_checks(overage_cap=cap)
+    _assert_properties(r)
+    assert r.search_found == CAP_SENSITIVITY[cap]
+
+
+def test_term_bonus_sweep_matches_quoted_figures():
+    from model.economics import GuardrailPolicy
+    from model.narrative import TERM_BONUS_SWEEP
+    from model.robustness import BONUS_SETTINGS, run_checks
+
+    labels = {"none": "No term bonus", "default": "Default (+5 / +10 points)", "double": "Double (+10 / +20 points)"}
+    for key, label in labels.items():
+        r = run_checks(n=300, seed=11, policy=GuardrailPolicy(term_discount_bonus_pct=BONUS_SETTINGS[label]))
+        assert round(r.longer_term_cheapest / r.search_found, 3) == TERM_BONUS_SWEEP[key]
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_robustness_holds_for_other_seeds(seed):
+    # The properties are not a feature of one random draw.
+    from model.robustness import run_checks
+
+    _assert_properties(run_checks(n=300, seed=seed))
+    _assert_properties(run_checks(n=300, seed=seed, correlated=True))

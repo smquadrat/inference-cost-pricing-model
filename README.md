@@ -10,7 +10,7 @@ I built a deal-desk pricing model in Python that adds inference cost to AI softw
 they go for approval. It works out gross margin at forecast usage and at up to four times forecast,
 tests the deal against four approval rules (gross margin, discount authority, CAC payback and a
 minimum overage price, the overage floor) and routes it to the sales rep, the deal desk or finance. When a deal fails,
-it proposes standard changes to the terms and re-tests them.
+it searches for the cheapest terms a buyer would negotiate that clear every rule, with list prices fixed.
 
 I compared it with the rule many deal desks use today: approve if the discount is within the rep's
 authority and fix an over-limit deal by pulling the discount back. On 2,430 synthetic deals:
@@ -21,8 +21,14 @@ authority and fix an over-limit deal by pulling the discount back. On 2,430 synt
   83.3%.** Every deal the model left open was a CAC payback breach, which its changes do not target.
 - The discount rule rarely approved a deal below the 65% margin floor: 0.6% (2.7% when usage
   doubled).
-- The model's changes raised the median net price by 13.4% (9.3% to 19.4% by deal type). I did
-  not model the effect on win rate.
+- The model's changes raised the median net price by 13.4% across all 1,768 deals outside policy
+  (9.3% to 19.4% by deal type). I did not model the effect on win rate.
+- **A search over negotiable terms, contract term included, cleared every deal outside policy at a
+  median price rise of 10.5%,** holding margin 0.5 points above target and overage at or below 2x
+  list. The fixed sequence above needed a median 16.3% on the 83.3% of deals it cleared, aiming at
+  the bare target and free to raise list seat price. A
+  longer term is often the cheapest fix: onboarding cost spreads over the term and the policy grants
+  more discount authority for 24 and 36 months.
 
 The deals and policy thresholds are synthetic. Model and product prices come from public list pages,
 checked on December 6, 2026. See [Limitations](#limitations) before reading anything into the figures.
@@ -54,6 +60,36 @@ by the same four rules. `python scripts/compare_rules.py` prints the table and
 The grid is deliberately harsh: 73% of its deals fall outside policy. The percentages describe this
 grid, not a real pipeline.
 
+## Checks that do not depend on the sample deals
+
+These are implementation and property checks, not validation against real deals. They show the
+code does what its formulas and bounds say for any input in wide ranges, so no result rests on the
+three presets. `model/robustness.py` draws 1,000 deals at random: seats, prices, discounts, terms,
+usage from 0.3x to 5x the included pool, token costs, caching, routing, support load and CAC, each
+from a wide range. The search runs with the app's settings: a 0.5-point cushion and a 2x overage cap.
+
+| Claim | Kind | Result on 1,000 random deals |
+|---|---|---|
+| Usage priced at the overage floor earns exactly the target margin | Identity | Holds to rounding error on all 446 deals with a quotable floor |
+| As usage grows, margin moves toward 1 - support - unit cost / overage rate and never crosses it | Identity | No exceptions in 843 deals with overage |
+| Every package the search returns passes all four rules | Search property | 348 of 348 |
+| Packages keep list prices and the platform fee, stay within the cap and never cost less than the analytic minimum | Search property | 348 of 348 |
+| Margin, discount limit, overage floor and cap recomputed from each package in plain arithmetic agree. Payback is not recomputed, because it needs the cohort path | Search property | 348 of 348 |
+| When the search finds nothing, the most profitable quotable terms (no discount, no included pool, overage at the cap, each term) also fail. This covers pool cuts and quotable steps only, so it is strong evidence that no package exists, short of a proof | Search property | 403 of 403 |
+| Packages within 1% of the analytic minimum | Scenario result | 72.7%. Whole-percent discounts, 0.05x overage steps or payback keep the rest above it |
+
+751 of the 1,000 deals fall outside policy. In 329 of the 403 with no package, the overage floor is
+above 2x list: the price book charges less for usage than it costs to serve, which no deal term can
+fix, and the app says so instead of proposing terms. The same properties hold on three other seeds
+and when deal size drives seats, discount, term and CAC together (329 packages for 686 flagged
+deals).
+
+Policy design changes how often a package exists. With the overage cap at 1.5x, 2x and 3x list, the
+search finds packages for 266, 348 and 481 of the 751 flagged deals. A longer term is the cheapest
+fix in 74% of found packages under the default term bonus, 76% with the bonus doubled and 47% with
+no bonus at all, because onboarding is spread over the term (300 deals, seed 11). Every figure in
+this section is recomputed in `tests/test_workbench.py`.
+
 ## How it works
 
 ![How a deal is routed for approval](docs/diagrams/decision_flow.png)
@@ -67,13 +103,17 @@ A few decisions behind the design:
 - **Four rules.** Margin and discount are what most deal desks check already. I added CAC payback
   because a margin-compliant deal can still take years to earn back what it cost to win. I added
   the overage floor because it catches a margin problem that a discount change cannot fix.
-- **Changes in negotiating order.** The model first pulls the discount back to the standard limit,
-  because that is the rep's own concession. Next it raises overage to the floor, then raises the
-  seat price. For a usage commitment with no seats it shrinks the included pool instead. This is a
-  fixed sequence with rounding. It does not search for the smallest possible change.
+- **A search, not a fixed sequence.** For each contract term, the cheapest compliant contract value
+  has a closed form, because every cost except support is set by usage. The search
+  (`model/search.py`) moves only terms a buyer negotiates: term, discount, overage multiple up to a
+  cap (2x list by default, set in the app) and included pool. List prices and the platform fee never
+  move. Margin must clear the target plus a 0.5-point cushion. Candidates are tried cheapest first
+  until one passes all four rules. When payback binds, the search cuts the discount by whole percents
+  until payback clears. When nothing passes, it says why: the floor is above the cap, payback cannot
+  be met, or margin cannot reach the bar at these list prices. Version 3 used a fixed sequence in negotiating order that could raise list
+  seat price. It stays in the code for the comparison.
 - **Left out on purpose.** Payment terms, list-price uplifts and multi-year prepayment are not
-  levers in the proposed changes. CAC payback has no lever either, which is why payback breaches
-  stay open in the comparison.
+  levers. CAC has no lever, so a deal can stay open on payback alone.
 
 The first version of the margin chart started from the coding deal as quoted, where usage was
 already well past the included allowance. The two overage lines sat flat a few points apart and
@@ -96,7 +136,8 @@ synthetic deal.
 |---|---|---|
 | v1: Measure | Inference cost on the quote, margin from 0.5x to 4x usage, four approval rules, three-year retention and payback | Flagged deals but named no approver and proposed no changes |
 | v2: Decide and fix | Approval routing, proposed changes in negotiating order, prepaid commitments, ramps, packaging, public price benchmarks | No evidence that the approach beat the rule teams already use |
-| v3: Explain and compare | The discount-rule comparison, a re-test of the proposed changes against all four rules, recovery checks, the CFO memo and diagrams | Still synthetic (see Limitations) |
+| v3: Explain and compare | The discount-rule comparison, a re-test of the proposed changes against all four rules, recovery checks, the CFO memo and diagrams | The fixed sequence of fixes could raise list price; evidence rested on the sample deals |
+| v4: Search and test | The compliant-terms search with contract term and an overage cap, a workbench app with a generated result line, the nearest flip and a memo built from the same objects, and checks on 1,000 random deals | Still synthetic (see Limitations) |
 
 Details are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -114,8 +155,8 @@ What I left out and what would break first with real data:
 4. **CRM.** The rules run on one deal at a time in the app, not on live Salesforce quotes.
 
 Also simplified: one input and output mix and cache hit rate per deal, churn as an expected value
-with no variance, undiscounted lifetime value, breakevens that move one term at a time and no
-revenue recognition timing for prepaid commitments.
+with no variance, undiscounted lifetime value, single-lever breakevens in the memo and no revenue
+recognition timing for prepaid commitments.
 
 ## Recovery check
 
@@ -129,7 +170,7 @@ says. Passing shows the formulas are wired correctly, nothing more.
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest -q                          # 60 tests
+pytest -q                          # 92 tests
 python scripts/compare_rules.py    # the discount-rule comparison
 streamlit run app.py               # the app
 ```
@@ -139,10 +180,15 @@ streamlit run app.py               # the app
 ## What is in the repo
 
 ```
-app.py                  Streamlit app (display only)
+app.py                  Streamlit workbench (display only)
+ui/                     Page style, field registry and session state for the app
+static/                 Inter and Newsreader fonts (SIL Open Font License)
 model/tiers.py          Deal terms and pricing
-model/economics.py      Inference cost, gross margin, approval rules, proposed changes, cohort, memo
-model/comparison.py     Comparison with a discount-only approval rule
+model/economics.py      Inference cost, gross margin, approval rules, fixed sequence of fixes, cohort, memo
+model/search.py         Cheapest compliant terms by contract term, and single-lever tests
+model/narrative.py      The app's generated result line, nearest flip and stress test
+model/robustness.py     Property checks on randomly drawn deals
+model/comparison.py     Comparison with a discount-only approval rule and with the search
 model/commit.py         Prepaid commitments: drawdown, breakage, true-up
 model/ramp.py           Multi-year ramps and price locks
 model/packaging.py      Tiers, price fences, usage a seat price can support
@@ -152,7 +198,7 @@ scenarios/              Three synthetic sample deals
 data/benchmarks.json    Public list prices with sources and the date checked
 docs/                   Pricing memo, methodology, assumptions, architecture, sample approval memo
 scripts/                Comparison and diagram scripts
-tests/                  Tests by module, including recovery checks and a headless run of the app
+tests/                  Tests by module: recovery checks, random-deal checks, generated copy and a headless run of the app
 ```
 
 Author: Sebastian Quadrat. License: MIT.

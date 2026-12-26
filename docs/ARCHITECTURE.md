@@ -9,18 +9,21 @@ flowchart LR
     subgraph Inputs
         A[Deal presets<br/>scenarios/*.json]
         B[Public list prices<br/>data/benchmarks.json]
-        C[Deal-desk inputs<br/>Streamlit sidebar]
+        C[Deal-desk inputs<br/>workbench panel and URL]
     end
     subgraph Model["Model layer: pure Python, validated with Pydantic"]
         P[Pricing<br/>tiers.py]
         E[Unit economics and cohort<br/>economics.py]
-        G[Approval policy and fix<br/>economics.py]
+        G[Approval policy<br/>economics.py]
+        Q[Compliant-terms search<br/>search.py]
+        N[Result line and flip<br/>narrative.py]
+        X[Random-deal checks<br/>robustness.py]
         R[Commit and ramp<br/>commit.py, ramp.py]
         K[Packaging<br/>packaging.py]
         S[Sensitivity<br/>sensitivity.py]
     end
     subgraph Outputs
-        U[Streamlit app<br/>6 views]
+        U[Streamlit workbench<br/>6 tabs]
         M[Approval memo<br/>Markdown export]
         T[CI<br/>pytest, ruff, mypy]
     end
@@ -31,8 +34,10 @@ flowchart LR
     E --> R
     E --> K
     E --> S
+    G --> Q --> N --> U
+    Q --> M
     G --> U
-    G --> M
+    X --> T
     R --> U
     K --> U
     S --> U

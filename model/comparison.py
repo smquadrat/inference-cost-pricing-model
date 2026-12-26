@@ -117,3 +117,62 @@ def summarize(grid: pd.DataFrame, target_gm: float = 0.75, floor_gm: float = 0.6
         agreement_pct=pct(grid["rule_approves"] == grid["engine_compliant"]),
         agreement_within_allowance_pct=pct(within["rule_approves"] == within["engine_compliant"]),
     )
+
+
+@dataclass(frozen=True)
+class SearchComparison:
+    """The compliant-terms search against the fixed sequence of fixes, on deals outside policy."""
+
+    flagged: int
+    search_clears_pct: float
+    fix_clears_pct: float
+    search_median_price_change_pct: float
+    fix_median_price_change_pct: float
+
+
+def search_grid(scenarios: dict[str, Scenario]) -> pd.DataFrame:
+    """For every grid deal outside policy, the fixed sequence and the search (the app's 0.5-point cushion, any term).
+
+    The search keeps list prices fixed and may change the contract term; the fixed sequence keeps
+    the term and may raise list seat price. Price change is net ACV after the change against before.
+    """
+    from model.search import DEFAULT_CUSHION, search_compliant_terms
+
+    rows = []
+    for s in scenarios.values():
+        policy, costs, cohort = s.policy, s.costs, s.cohort
+        floor_rate = overage_floor(costs, policy.target_gm_pct)
+        for disc, usage, ovg, term in itertools.product(DISCOUNTS, USAGE_VS_ALLOWANCE, OVERAGE_VS_FLOOR, TERMS):
+            mult = min(3.0, max(0.5, ovg * floor_rate / s.deal.overage_unit_price))
+            base = s.deal.model_copy(
+                update={"contract_discount_pct": disc, "contract_term_months": term, "overage_multiplier": round(mult, 4)}
+            )
+            terms = base.model_copy(update={"actual_monthly_units": base.total_included_units * usage})
+            engine = evaluate_guardrails(terms, costs, policy, cohort)
+            if engine.status is DealStatus.COMPLIANT:
+                continue
+            acv = engine.economics.pricing.net_acv
+            fix = recommend_fix(terms, costs, policy, cohort)
+            found = search_compliant_terms(terms, costs, policy, cohort, cushion=DEFAULT_CUSHION).cheapest
+            rows.append(
+                {
+                    "preset": s.name,
+                    "fix_clears": fix.clears_policy,
+                    "fix_price_change": fix.result.economics.pricing.net_acv / acv - 1,
+                    "search_clears": found is not None,
+                    "search_price_change": (found.net_acv / acv - 1) if found is not None else float("nan"),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def summarize_search(grid: pd.DataFrame) -> SearchComparison:
+    fixed = grid[grid["fix_clears"]]
+    found = grid[grid["search_clears"]]
+    return SearchComparison(
+        flagged=len(grid),
+        search_clears_pct=float(grid["search_clears"].mean()),
+        fix_clears_pct=float(grid["fix_clears"].mean()),
+        search_median_price_change_pct=float(cast(float, found["search_price_change"].median())),
+        fix_median_price_change_pct=float(cast(float, fixed["fix_price_change"].median())),
+    )

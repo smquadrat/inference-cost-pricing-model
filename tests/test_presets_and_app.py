@@ -1,4 +1,4 @@
-"""Presets, formatting, the approval memo and a headless run of the app.
+"""Presets, formatting and the approval memo. The app itself is tested in test_workbench.py.
 
 Hand-computed expected values are written next to the assertions so the arithmetic can be
 checked without running the code.
@@ -53,30 +53,6 @@ def test_memo_contains_status_and_citations(terms, costs, cohort):
     assert "Status: BLOCKED -> VP Finance / CCO Escalation" in memo
     assert "GM-01" in memo and "$78,600" in memo
     assert "Raise list seat price to $96.25" in memo
-
-
-def test_app_runs_headless():
-    from streamlit.testing.v1 import AppTest
-
-    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
-    assert not at.exception
-    assert [m.label for m in at.metric][:5] == ["Net ACV", "Gross Margin", "Blended Discount", "CAC Payback", "Year-3 NRR"]
-    for preset in ("Enterprise API Commit", "Applied AI: Vertical SaaS"):
-        at.sidebar.selectbox[0].select(preset).run()
-        assert not at.exception
-
-
-def test_app_guided_fix_moves_review_to_compliant():
-    from streamlit.testing.v1 import AppTest
-
-    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
-    assert "REVIEW" in at.markdown[1].value
-    next(b for b in at.button if b.label.startswith("Apply recommended fix")).click().run()
-    assert not at.exception
-    assert "COMPLIANT" in at.markdown[1].value
-    assert any("Fix applied" in m.value for m in at.markdown)
-    next(b for b in at.button if b.label == "Reset to preset").click().run()
-    assert "REVIEW" in at.markdown[1].value
 
 
 def test_max_discount_lever_lands_on_target(terms, costs):

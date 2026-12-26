@@ -1,6 +1,6 @@
 [project]
 name = "inference-cost-pricing-model"
-version = "3.0.0"
+version = "4.0.0"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
@@ -18,7 +18,7 @@ ignore = ["B905", "SIM108"]
 
 [tool.mypy]
 python_version = "3.11"
-files = ["model", "app.py"]
+files = ["model", "ui", "app.py"]
 plugins = ["pydantic.mypy"]
 disallow_untyped_defs = true
 warn_unused_ignores = true

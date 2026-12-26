@@ -14,13 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from model import load_scenarios  # noqa: E402
-from model.comparison import deal_grid, summarize  # noqa: E402
+from model.comparison import deal_grid, search_grid, summarize, summarize_search  # noqa: E402
 from model.tiers import format_pct  # noqa: E402
 
 
 def main() -> None:
     grid = deal_grid(load_scenarios(ROOT / "scenarios"))
     s = summarize(grid)
+    ss = summarize_search(search_grid(load_scenarios(ROOT / "scenarios")))
     rows = [
         ("Synthetic deals scored", f"{s.deals:,}"),
         ("Approved by the discount rule", format_pct(s.rule_approved_pct)),
@@ -36,6 +37,9 @@ def main() -> None:
         ("Median net price change, engine's fix", format_pct(s.engine_fix_median_price_change_pct)),
         ("Deals where both approaches agree", format_pct(s.agreement_pct)),
         ("Agreement when usage is within the allowance", format_pct(s.agreement_within_allowance_pct)),
+        ("Of those outside policy, cleared by the search", format_pct(ss.search_clears_pct)),
+        ("Median net price change, search", format_pct(ss.search_median_price_change_pct)),
+        ("Median net price change, engine's fix, deals it cleared", format_pct(ss.fix_median_price_change_pct)),
     ]
     width = max(len(r[0]) for r in rows)
     for label, value in rows:

@@ -11,7 +11,7 @@ The deals in the presets are synthetic. Model and product prices are public list
 | Cache read discount | 95% (cache reads at 0.05x input) | Sonnet 5.5 and Opus 5.5 cache-hit pricing. Haiku 5.5 and some OpenAI models use 0.10x. Cache writes are not modeled. |
 | Prompt cache hit rate | 80% coding, 50% vertical, 40% API | Assumption. Coding agents resend large repository context, which keeps hit rates high. Document workflows vary more. |
 | Input / output token share | 85% / 15% | Assumption for context-heavy workloads. Agentic workloads with long generations run higher output share. |
-| Share routed to small model | 20% coding, 25% vertical, 0% API | Assumption. A model provider does not choose the model for its API customers, so routing starts at zero. The slider shows the mix effect. |
+| Share routed to small model | 20% coding, 25% vertical, 0% API | Assumption. A model provider does not choose the model for its API customers, so routing starts at zero. The Small-model % input shows the mix effect. |
 | Model provider small-model serving cost | $0.04 input / $0.20 output per M tokens | Assumption, about 40% of small-model list price. |
 | Model provider serving cost | $0.40 input / $2.00 output per M tokens | Assumption for owned GPU capacity at good utilization, roughly 20% of list. Not a disclosed figure. |
 | Annual inference cost deflation | 30% to 35% | Assumption consistent with the decline in list price per unit of capability across recent model generations. |
@@ -34,6 +34,8 @@ The deals in the presets are synthetic. Model and product prices are public list
 | Standard discount authority | 20% (12 months), 25% (24 months), 30% (36 months) | Assumption. Longer committed terms earn more authority. |
 | Exception discount authority | 35% (12 months), plus the same term allowance | Assumption. |
 | CAC payback | 14 months standard, 24 months escalation | Assumption. Enterprise software payback on a gross-profit basis commonly runs 12 to 24 months. |
+| Overage cap | 2x list | Assumption and an input in All assumptions. The highest overage multiple the search may quote. A deal whose overage floor is above it needs a price-book change. |
+| Margin cushion | 0.5 points above target | Assumption and an input. The search must clear target plus cushion, so a small cost change does not send its package back to review. |
 | Support and SE load | 3% to 6% of ACV | Assumption. Higher for vertical products with heavier onboarding. |
 
 #### What is not modeled

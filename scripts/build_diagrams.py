@@ -502,13 +502,17 @@ def social_preview() -> str:
 
 def sample_memo_html() -> str:
     """The approval memo for the coding preset, as a printable page."""
-    from model import build_approval_memo, evaluate_guardrails, simulate_cohort_nrr
+    from model import evaluate_guardrails
+    from model.narrative import deal_memo, flip_line, result_line
+    from model.search import search_compliant_terms, single_lever_tests
 
     sc = load_scenarios(ROOT / "scenarios")["AI Coding: Seat + Compute"]
     result = evaluate_guardrails(sc.deal, sc.costs, sc.policy, sc.cohort)
-    cohort = simulate_cohort_nrr(sc.deal, sc.costs, sc.cohort)
-    fix = recommend_fix(sc.deal, sc.costs, sc.policy, sc.cohort)
-    memo = build_approval_memo(sc.name, sc.deal, result, sc.unit_label, cohort, fix)
+    search = search_compliant_terms(sc.deal, sc.costs, sc.policy, sc.cohort)
+    levers = single_lever_tests(sc.deal, sc.costs, sc.policy, sc.cohort)
+    line = result_line(sc.deal, result, search, sc.policy)
+    flip = flip_line(sc.deal, sc.costs, result, search, sc.policy, levers, sc.cohort)
+    memo = deal_memo("AI coding", sc.deal, result, line, flip, search, levers, sc.unit_label)
     lines = memo.splitlines()
     deal = lines[0].split(": ", 1)[1]
     body = ["<h1>Deal desk approval memo</h1>", f"<p class='deal'>{escape(deal)}</p>"]
@@ -521,7 +525,7 @@ def sample_memo_html() -> str:
             body.append(f"<p class='status'>{escape(line)}</p>")
         else:
             body.append(f"<h2>{escape(line)}</h2>")
-    html = "\n".join(body).replace("</h2>\n<li>", "</h2>\n<ul><li>")
+    html = "\n".join(body).replace("</h2>\n<li>", "</h2>\n<ul><li>").replace("</p>\n<li>", "</p>\n<ul><li>")
     html = html.replace("</li>\n<h2>", "</li></ul>\n<h2>") + "</ul>"
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 body {{ font-family: {FONT}; color: {INK}; margin: 48px 56px; font-size: 12.5px; line-height: 1.5; }}

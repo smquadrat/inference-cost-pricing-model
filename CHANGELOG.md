@@ -2,6 +2,14 @@
 
 ![Build progression](docs/diagrams/build_progression.png)
 
+## v4.0.0: Search and test
+
+- Compliant-terms search by contract term (`model/search.py`): moves only negotiable terms, keeps list prices and the platform fee, caps overage (2x list by default, an input), requires target plus a 0.5-point cushion and tries candidates cheapest first until one passes all four rules. It reports total contract value, the gap to the analytic minimum, the binding constraint and why it found nothing when it does. On the 2,430-deal grid it clears every breach at a median 10.5% price rise.
+- Checks on 1,000 random deals (`model/robustness.py`), independent and correlated: overage floor identity, usage direction, search validity, an independent recomputation of each package (payback excluded) and a check that the best quotable terms fail too for every no-package case. Cap and term-bonus sensitivity. Three more seeds in tests.
+- Workbench app: inputs on the first screen, a generated result line, the nearest flip, a one-click stress test, All assumptions dialog and links that carry the inputs.
+- The approval memo is built from the same result, search and single-change tests as the first screen.
+- Generated copy is tested number by number against the model.
+
 ## v3.0.0: Explain and compare
 
 - Comparison with a discount-only approval rule on 2,430 synthetic deals (`model/comparison.py`, `scripts/compare_rules.py`).
