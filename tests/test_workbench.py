@@ -225,7 +225,7 @@ def test_edge_case_inside_the_cushion():
     assert 0.75 <= r.economics.gross_margin_pct < 0.755
     _, _, _, line, _ = _copy(CODING, terms=terms)
     assert line.tone == "edge"
-    assert "inside the 0.5-point cushion" in line.sentence
+    assert "inside the 0.5-point margin cushion" in line.sentence
 
 
 def test_payback_only_breach_is_named():
@@ -321,32 +321,56 @@ def _html(at) -> str:
     return " ".join(h.proto.body for h in at.html)
 
 
-def test_app_runs_headless_and_try_this_round_trips():
+def _text(at) -> str:
+    return " ".join([h.proto.body for h in at.html] + [m.proto.body for m in at.markdown] + [c.proto.body for c in at.caption])
+
+
+def test_app_runs_headless_on_every_preset_and_loads_terms():
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
     assert not at.exception
-    assert "Needs sign-off" in _html(at)
-    next(b for b in at.button if b.label.startswith("Try this")).click().run()
-    assert not at.exception
-    assert "Auto-approves" in _html(at)
+    first = _html(at)
+    assert "Needs sign-off" in first
+    text = _text(at)
+    # The question, the preset in words, the payback check beside its CAC input, and the discount bridge.
+    assert "can this AI deal be approved as written? If not, what is the cheapest fix?" in text
+    assert "AI coding: a coding assistant sold per seat" in text
+    assert "payback 12.1 mo, limit 14" in first
+    assert "takes $48,840 a year off $222,000 of seats and the platform fee at list" in text
+    assert "the same as the deal, so the line is flat" in text
+    # The margin chart comes twice: end labels for wide screens, a key under it for phones (CSS shows one).
+    assert len(at.get("plotly_chart")) == 2 and "These terms: 71.3% at 4x" in first
+    assert "No overage: −19.1% at 4x" in first
+    # Memo summary on screen. Plain check names, never the internal codes.
+    assert "Fails:" in text and "gross margin, discount and overage rate" in text
+    assert "GM-01" not in text and "OVG-01" not in text
+    assert "Synthetic deal." in text and "not whether the policy fits a real company" in text
+    # Loading the 36-month terms passes every check.
+    next(b for b in at.button if b.label == "Load the 36-month terms").click().run()
+    assert not at.exception and "Auto-approves" in _html(at)
+    # Reset returns to the first load exactly.
     next(b for b in at.button if b.label == "Reset").click().run()
-    assert "Needs sign-off" in _html(at)
-    # Vertical SaaS passes, so Try this zeroes overage. The change is shown and can be undone.
+    assert _html(at) == first
     at.segmented_control(key="p").set_value("Vertical SaaS").run()
     assert not at.exception and "Auto-approves" in _html(at)
-    before = _html(at)
-    next(b for b in at.button if b.label.startswith("Try this")).click().run()
-    assert not at.exception
-    assert "Overage is set to zero for this test" in _html(at)
-    next(b for b in at.button if b.label == "Undo").click().run()
-    assert not at.exception
-    assert "Overage is set to zero" not in _html(at)
-    assert _html(at) == before
     at.segmented_control(key="p").set_value("API commit").run()
+    assert not at.exception and "One of four checks fails" in _html(at)
+
+
+def test_payback_check_follows_the_visible_cac_and_method_renders():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
+    at.number_input(key="cac").set_value(900_000.0).run()
     assert not at.exception
-    assert "One of four checks fails" in _html(at)
-    assert "Checked on 1,000 random deals and a 2,430-deal grid" in _html(at)
+    assert "payback" in _html(at) and "limit 14" in _html(at)
+    assert "Fails:" in _text(at) and "cac payback" in _text(at)
+    at.session_state["tab"] = "Method"
+    at.run()
+    text = _text(at)
+    assert not at.exception and "How the numbers are built" in text and "Choices built in" in text
+    assert "Stainless" not in text
 
 
 def test_robustness_on_random_deals_matches_quoted_figures():

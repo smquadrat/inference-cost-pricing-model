@@ -2,6 +2,15 @@
 
 ![Build progression](docs/diagrams/build_progression.png)
 
+## v4.1.0: One question, one screen
+
+- The app answers one question on one screen: can this deal be approved as written, and what is the cheapest fix? Tabs cut from six to two (Deal check, Method).
+- First screen: the preset described in one sentence, the verdict and nearest flip, an evidence line that says what the random-deal checks do and do not show, four numbers with CAC payback beside the approval route, the margin chart with three directly labelled lines (these terms, overage at its floor, no overage) and a note on why the line has its shape, the cheapest passing terms by term with Load buttons, and a three-line memo summary with the discount bridge.
+- CAC is now a first-screen input, so the payback check never depends on a hidden input. Growth and churn sit in All assumptions under Payback.
+- Removed from the app: Try this and Undo, the share link and page-address state, heatmaps, packaging ladder, prepaid-commit and ramp examples, cohort tables, the robustness audit table and the price table. Each stays in the code and the README.
+- Plain check names on screen. Policy thresholds show one decimal when they are not whole.
+- Reset returns to the first load. Tab fields survive tab switches.
+
 ## v4.0.0: Search and test
 
 - Compliant-terms search by contract term (`model/search.py`): moves only negotiable terms, keeps list prices and the platform fee, caps overage (2x list by default, an input), requires target plus a 0.5-point cushion and tries candidates cheapest first until one passes all four rules. It reports total contract value, the gap to the analytic minimum, the binding constraint and why it found nothing when it does. On the 2,430-deal grid it clears every breach at a median 10.5% price rise.

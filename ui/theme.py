@@ -24,6 +24,11 @@ SERIF = "Newsreader, Georgia, serif"
 
 CSS = f"""
 <style>
+/* Streamlit's own header sits over the top 60 px. On Community Cloud it is opaque and hid the byline. */
+header[data-testid="stHeader"] {{ display: none; }}
+/* Segmented controls wrap instead of truncating a label at narrow widths. */
+[data-testid="stButtonGroup"] {{ flex-wrap: wrap; }}
+[data-testid="stButtonGroup"] button p {{ white-space: nowrap; overflow: visible; text-overflow: clip; }}
 .stMainBlockContainer {{ padding: 1.25rem 2.5rem 3rem; max-width: 1240px; }}
 .stMainBlockContainer [data-testid="stVerticalBlock"] {{ gap: 0.6rem; }}
 button[kind="tertiary"] p {{ text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }}
@@ -84,7 +89,15 @@ h2, h3, h4 {{ margin-top: 0.4rem; }}
 .wb-card dl {{ display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; padding: 0; }}
 .wb-card dt {{ color: {MUTED}; margin: 0; padding: 0; }}
 .wb-card dd {{ margin: 0; }}
+.wb-key {{ display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: {MUTED}; margin: 0 0 6px; }}
+.wb-key span {{ display: inline-flex; align-items: center; gap: 6px; }}
+.wb-key i {{ display: inline-block; width: 14px; height: 0; border-top: 2.5px solid; }}
+.wb-key i.dash {{ border-top-style: dashed; }}
+/* Charts with labels at the line ends come in two versions: labels in the plot on wide screens, a key under it on phones. */
+[class*="st-key-phone_"] {{ display: none; }}
 @media (max-width: 640px) {{
+  /* Where the key numbers and chart sit beside the inputs, show them first on a phone. */
+  [data-testid="stHorizontalBlock"]:has(.wb-kpis) {{ flex-direction: column-reverse; }}
   .wb-tbl {{ display: none; }}
   .wb-cards {{ display: block; }}
   .stMainBlockContainer {{ padding: 0.75rem 1rem 2rem; }}
@@ -99,6 +112,8 @@ h2, h3, h4 {{ margin-top: 0.4rem; }}
   .wb-kpi:nth-child(3) {{ border-left: 0; padding-left: 0; }}
   .wb-kpi:nth-child(n+3) {{ border-top: 1px solid {RULE}; }}
   .wb-v {{ font-size: 22px; }}
+  [class*="st-key-desk_"] {{ display: none; }}
+  [class*="st-key-phone_"] {{ display: block; }}
 }}
 </style>
 """
@@ -147,6 +162,14 @@ def kpi_grid(items: list[tuple[str, str, str, bool]]) -> str:
         for k, v, d, bad in items
     )
     return f'<div class="wb-kpis">{cells}</div>'
+
+
+def line_key(items: list[tuple[str, str, bool]]) -> str:
+    """A key of (label, colour, dashed) line swatches, in HTML so it wraps on a phone."""
+    spans = "".join(
+        f'<span><i class="{"dash" if dashed else ""}" style="border-color:{c}"></i>{escape(t)}</span>' for t, c, dashed in items
+    )
+    return f'<div class="wb-key">{spans}</div>'
 
 
 def group_label(text: str, tag: str = "") -> str:

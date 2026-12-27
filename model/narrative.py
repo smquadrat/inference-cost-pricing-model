@@ -55,6 +55,12 @@ def pct0(x: float) -> str:
     return f"{x * 100:.0f}%"
 
 
+def pctr(x: float) -> str:
+    """A policy threshold: whole percent, or one decimal when it is not whole, so 75.5% never reads as 76%."""
+    v = round(x * 100, 6)
+    return f"{v:.0f}%" if v == int(v) else f"{v:.1f}%"
+
+
 def join_and(items: list[str]) -> str:
     """a, b and c (no comma before 'and')."""
     if not items:
@@ -81,12 +87,12 @@ def _check_phrase(code: str, terms: DealTerms, result: GuardrailResult, policy: 
     if code == "GM-01":
         gm = e.gross_margin_pct
         if gm < policy.floor_gm_pct:
-            return f"gross margin is {pct1(gm)}, under the {pct0(policy.floor_gm_pct)} floor"
-        return f"gross margin is {pct1(gm)} against a {pct0(policy.target_gm_pct)} target"
+            return f"gross margin is {pct1(gm)}, under the {pctr(policy.floor_gm_pct)} floor"
+        return f"gross margin is {pct1(gm)} against a {pctr(policy.target_gm_pct)} target"
     if code == "DSC-01":
         limit = policy.standard_discount_limit(terms.contract_term_months)
         term = terms.contract_term_months
-        return f"the {pct0(terms.contract_discount_pct)} discount is over the {pct0(limit)} limit for a {term}-month term"
+        return f"the {pct0(terms.contract_discount_pct)} discount is over the {pctr(limit)} limit for a {term}-month term"
     if code == "PAY-01":
         return f"CAC payback is {result.cac_payback_months:.1f} months against {policy.max_payback_months:.0f} allowed"
     if code == "OVG-01":
@@ -121,7 +127,7 @@ def result_line(
                 tone="edge",
                 sentence=(
                     f"Every check passes, but gross margin is {pct1(gm)}, only {headroom * 100:.1f} points above the "
-                    f"{pct0(policy.target_gm_pct)} target and inside the {cushion_pts:g}-point cushion, so a small cost "
+                    f"{pctr(policy.target_gm_pct)} target and inside the {cushion_pts:g}-point margin cushion, so a small cost "
                     "change would send it to review."
                 ),
             )
@@ -130,7 +136,7 @@ def result_line(
             tone="ok",
             sentence=(
                 f"Every check passes. Gross margin is {pct1(gm)}, {headroom * 100:.1f} points above the "
-                f"{pct0(policy.target_gm_pct)} target and the discount is within the rep’s authority."
+                f"{pctr(policy.target_gm_pct)} target and the discount is within the rep’s authority."
             ),
         )
 
@@ -166,7 +172,7 @@ def result_line(
     rise = search.rise_pct(best)
     direction = "above" if rise >= 0 else "below"
     sentence += (
-        f" With the {cushion_pts:g}-point cushion, the cheapest compliant terms found cost about {money(best.net_acv)} a year "
+        f" Allowing a {cushion_pts:g}-point margin cushion, the cheapest compliant terms cost about {money(best.net_acv)} a year "
         f"({money(best.total_contract_value)} over {best.term} months), {pct1(abs(rise))} {direction} these terms."
     )
     detail = ""
@@ -226,7 +232,7 @@ def flip_line(
                 None,
             )
             if longer is not None:
-                text += f" A {longer}-month term raises that limit to {pct0(policy.standard_discount_limit(longer))}."
+                text += f" A {longer}-month term raises that limit to {pctr(policy.standard_discount_limit(longer))}."
             return text
         complement = next((lv for lv in levers if lv is not best and not (set(lv.failing) & set(best.failing))), None)
         if complement is not None:
@@ -259,9 +265,9 @@ def discount_flip(
 
 
 def _flip_reasons(codes: list[str], terms: DealTerms, policy: GuardrailPolicy) -> str:
-    limit = pct0(policy.standard_discount_limit(terms.contract_term_months))
+    limit = pctr(policy.standard_discount_limit(terms.contract_term_months))
     phrase = {
-        "GM-01": f"gross margin drops below the {pct0(policy.target_gm_pct)} target",
+        "GM-01": f"gross margin drops below the {pctr(policy.target_gm_pct)} target",
         "DSC-01": f"the discount exceeds the rep’s {limit} limit for this term",
         "PAY-01": f"CAC payback runs past {policy.max_payback_months:.0f} months",
         "OVG-01": "the overage rate falls below its floor",
@@ -273,7 +279,7 @@ def _left_phrase(code: str, terms: DealTerms, policy: GuardrailPolicy) -> str:
     if code == "DSC-01":
         limit = policy.standard_discount_limit(terms.contract_term_months)
         return (
-            f"the {pct0(terms.contract_discount_pct)} discount over its {terms.contract_term_months}-month limit of {pct0(limit)}"
+            f"the {pct0(terms.contract_discount_pct)} discount over its {terms.contract_term_months}-month limit of {pctr(limit)}"
         )
     return CHECK_NAMES[code]
 
@@ -352,12 +358,14 @@ def deal_memo(
         f"  Annual contract value: {format_currency(p.net_acv)}",
         f"  Total contract value: {format_currency(p.net_acv * terms.contract_term_months / 12)} over "
         f"{terms.contract_term_months} months",
-        f"  Gross margin: {pct1(e.gross_margin_pct)} (target {pct0(result.policy.target_gm_pct)})",
+        f"  Gross margin: {pct1(e.gross_margin_pct)} (target {pctr(result.policy.target_gm_pct)})",
         _payback_line(payback),
         "",
         "Policy checks",
     ]
-    lines += [f"  [{c.status.value}] {c.code} {c.citation}" for c in result.checks]
+    status_word = {DealStatus.COMPLIANT: "Passes", DealStatus.REVIEW: "Review", DealStatus.BLOCKED: "Blocked"}
+    label = {"GM-01": "Gross margin", "DSC-01": "Discount", "PAY-01": "CAC payback", "OVG-01": "Overage rate"}
+    lines += [f"  {label.get(c.code, c.code)}: {status_word[c.status]}. {c.citation}" for c in result.checks]
     lines += [
         "",
         f"Cheapest compliant terms by contract term ({search.cushion * 100:g}-point cushion, "

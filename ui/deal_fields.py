@@ -114,13 +114,24 @@ FIELDS: list[Field] = [
         "%.2f",
         "Highest overage multiple the search and the single-change tests may quote.",
     ),
-    # Contract options tab: cohort
-    Field("cac", "CAC $", "float", "Cohort", "tab", 1_000, 50_000_000, 5_000, "%.0f", "Assumption. Drives payback and LTV:CAC."),
-    Field("sx", "Seat expansion % a year", "int", "Cohort", "tab", -20, 100, 1),
-    Field("ug", "Usage growth % a year", "int", "Cohort", "tab", -20, 200, 5),
-    Field("ch", "Logo churn % a year", "int", "Cohort", "tab", 0, 50, 1),
-    Field("up", "Price uplift % a year", "int", "Cohort", "tab", 0, 20, 1),
-    Field("defl", "Inference cost deflation % a year", "int", "Cohort", "tab", 0, 80, 5),
+    # Payback: CAC on the first screen, growth and churn in All assumptions
+    Field(
+        "cac",
+        "CAC $",
+        "float",
+        "Payback",
+        "bench",
+        1_000,
+        50_000_000,
+        5_000,
+        "%.0f",
+        "Cost to acquire this customer. An assumption. It drives the payback check.",
+    ),
+    Field("sx", "Seat expansion % a year", "int", "Payback", "dialog", -20, 100, 1),
+    Field("ug", "Usage growth % a year", "int", "Payback", "dialog", -20, 200, 5),
+    Field("ch", "Logo churn % a year", "int", "Payback", "dialog", 0, 50, 1),
+    Field("up", "Price uplift % a year", "int", "Payback", "dialog", 0, 20, 1),
+    Field("defl", "Inference cost deflation % a year", "int", "Payback", "dialog", 0, 80, 5),
 ]
 BY_KEY = {f.key: f for f in FIELDS}
 DEAL_TERM_KEYS = ("seats", "commit", "term", "disc", "incl", "incl_pool", "ovm", "plat")

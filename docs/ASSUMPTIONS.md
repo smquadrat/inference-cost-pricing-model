@@ -20,8 +20,8 @@ The deals in the presets are synthetic. Model and product prices are public list
 
 | Assumption | Value in presets | Basis |
 |---|---|---|
-| Coding seat list price | $40 per seat per month | Between Copilot Enterprise ($39) and Cursor Teams monthly billing ($40 Standard). [Cursor Teams pricing](https://cursor.com/blog/teams-pricing-june-2026), [GitHub Copilot plans](https://docs.github.com/en/copilot/concepts/billing/organizations-and-enterprises) |
-| Coding tier ladder | $24 / $40 / $60 | Assumption shaped like public good / better / best ladders: Copilot Business $19 to Enterprise $39; Cursor Standard $32 to Premium $96 (annual). |
+| Coding seat list price | $40 per seat per month | Close to Copilot Enterprise ($39 per user per month). [GitHub Copilot plans](https://docs.github.com/en/copilot/concepts/billing/organizations-and-enterprises) |
+| Coding tier ladder | $24 / $40 / $60 | Assumption shaped like public good, better and best ladders, such as Copilot Business at $19 and Enterprise at $39. |
 | Vertical seat list price | $180 per seat per month | Assumption. Professional-services AI tools sell at a premium to horizontal tools; public list prices are rarely published. |
 | API commit discount | 25% on a synthetic $1.44M annual commit | Assumption. Volume discounts on prepaid commits are standard practice; providers do not publish discount schedules. |
 
@@ -42,4 +42,4 @@ The deals in the presets are synthetic. Model and product prices are public list
 
 Cache write premiums, batch discounts, regional pricing multipliers, revenue recognition timing for prepaid commits, sales commissions and variance in usage across users. See Limitations in the README.
 
-List prices were checked on 2026-12-06. Providers change prices often; verify before citing.
+List prices were checked on 2026-12-27. Providers change prices often; verify before citing.

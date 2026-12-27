@@ -31,12 +31,42 @@ authority and fix an over-limit deal by pulling the discount back. On 2,430 synt
   more discount authority for 24 and 36 months.
 
 The deals and policy thresholds are synthetic. Model and product prices come from public list pages,
-checked on December 6, 2026. See [Limitations](#limitations) before reading anything into the figures.
+checked on December 27, 2026. See [Limitations](#limitations) before reading anything into the figures.
 
 The deal-desk example in my essay [Cheap tokens change who wins](https://sebastianquadrat.com/writing/cheap-tokens-change-who-wins/)
 comes from this model. [A short summary of the model](https://sebastianquadrat.com/work/#pricing) is on my website.
 
 ![Overview: deal terms and usage go in, the model prices and tests the deal and each deal leaves with an approver and proposed changes](docs/diagrams/overview.png)
+
+## The app
+
+[![The app's first screen: the verdict, the evidence line, four numbers and margin as usage grows](docs/app_first_screen.png)](https://inference-cost-pricing.streamlit.app/)
+
+The first screen of the [live app](https://inference-cost-pricing.streamlit.app/) at default settings. Every number
+is synthetic. The app may take a minute to wake if nobody has opened it recently.
+
+**What it aims to show.** A deal desk can approve an AI deal on discount alone and still lose margin as usage grows,
+because every token costs money to serve. The app makes that visible for one deal at a time and turns a failed check
+into terms a buyer could sign.
+
+**How to read it.** The red-ruled block under the title is the verdict: which of the four checks fail and what the
+cheapest compliant terms cost. The line below it says what the evidence covers. The four numbers are the deal as
+written. The chart shows margin as usage grows from half to four times forecast, at the floor rate, at these terms
+and with no overage charge. Below it are the cheapest terms that pass at 12, 24 and 36 months, each with a Load
+button.
+
+**Try this.** Load the 36-month terms and the verdict turns to Auto-approves. Switch to Vertical SaaS or API commit
+for a different deal shape. Lower the overage multiple and the margin line falls as usage grows.
+
+Under the terms sit a three-line approval memo and the full memo as a download. The Method tab holds the
+formulas, the four checks, the approval matrix and where the model stops. Reset returns to the first load.
+
+The analyses that used to sit in the app now live in the code and this README: margin heatmaps by
+discount and usage and by cache hit rate and overage rate (`model/sensitivity.py`), the packaging
+ladder and its fences (`model/packaging.py`), prepaid-commit drawdown (`model/commit.py`), ramped
+multi-year deals (`model/ramp.py`), the three-year cohort with its growth cases
+(`simulate_cohort_nrr` in `model/economics.py`), the robustness audit above and the public price
+table (`data/benchmarks.json`, sources in [ASSUMPTIONS.md](docs/ASSUMPTIONS.md)).
 
 ## What it does
 
@@ -63,8 +93,8 @@ grid, not a real pipeline.
 ## Checks that do not depend on the sample deals
 
 These are implementation and property checks, not validation against real deals. They show the
-code does what its formulas and bounds say for any input in wide ranges, so no result rests on the
-three presets. `model/robustness.py` draws 1,000 deals at random: seats, prices, discounts, terms,
+code does what its formulas and bounds say for random inputs drawn from wide ranges, so no result
+rests on the three presets. `model/robustness.py` draws 1,000 deals at random: seats, prices, discounts, terms,
 usage from 0.3x to 5x the included pool, token costs, caching, routing, support load and CAC, each
 from a wide range. The search runs with the app's settings: a 0.5-point cushion and a 2x overage cap.
 
@@ -170,7 +200,7 @@ says. Passing shows the formulas are wired correctly, nothing more.
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest -q                          # 92 tests
+pytest -q                          # 93 tests
 python scripts/compare_rules.py    # the discount-rule comparison
 streamlit run app.py               # the app
 ```

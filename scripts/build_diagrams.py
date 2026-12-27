@@ -275,8 +275,8 @@ def architecture() -> str:
     body.append(text(48, top + 10, "INPUTS", size=12, color=MUTED, weight=600, spacing=1.4))
     ins = [
         ("Deal presets", "Coding, API commit, vertical SaaS", "scenarios/*.json"),
-        ("Public list prices", "Cursor, Copilot, Claude, OpenAI", "data/benchmarks.json"),
-        ("Deal-desk inputs", "Seats, discount, usage, model mix", "Streamlit sidebar"),
+        ("Public list prices", "Copilot, Claude, OpenAI", "data/benchmarks.json"),
+        ("Deal-desk inputs", "Seats, discount, usage, CAC", "app first screen"),
     ]
     for i, (t1, t2, m) in enumerate(ins):
         box(48, top + 28 + i * 112, 272, 92, t1, t2, m)
@@ -300,7 +300,7 @@ def architecture() -> str:
 
     body.append(text(880, top + 10, "OUTPUTS", size=12, color=MUTED, weight=600, spacing=1.4))
     outs = [
-        ("Streamlit app", "6 views", "app.py"),
+        ("Streamlit app", "Deal check and Method", "app.py"),
         ("Approval memo", "Ticket-ready, downloadable", "Markdown export"),
         ("CI on every push", "pytest, ruff, mypy", "GitHub Actions"),
     ]
