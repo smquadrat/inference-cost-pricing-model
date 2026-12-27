@@ -12,7 +12,7 @@ tests the deal against four approval rules (gross margin, discount authority, CA
 minimum overage price, the overage floor) and routes it to the sales rep, the deal desk or finance. When a deal fails,
 it searches for the cheapest terms a buyer would negotiate that clear every rule, with list prices fixed.
 
-I compared it with the rule many deal desks use today: approve if the discount is within the rep's
+I compared it with a discount-authority rule: approve if the discount is within the rep's
 authority and fix an over-limit deal by pulling the discount back. On 2,430 synthetic deals:
 
 - **43.7% of the deals the discount rule approved missed the 75% margin target** (29.6% to 57.2%
@@ -50,7 +50,8 @@ because every token costs money to serve. The app makes that visible for one dea
 into terms a buyer could sign.
 
 **How to read it.** The red-ruled block under the title is the verdict: which of the four checks fail and what the
-cheapest compliant terms cost. The line below it says what the evidence covers. The four numbers are the deal as
+cheapest compliant terms cost. At default settings three of the four checks fail. The cheapest compliant terms cost
+about $366K a year, 6.5% above the terms as written. The line below it says what the evidence covers. The four numbers are the deal as
 written. The chart shows margin as usage grows from half to four times forecast, at the floor rate, at these terms
 and with no overage charge. Below it are the cheapest terms that pass at 12, 24 and 36 months, each with a Load
 button.
@@ -130,7 +131,7 @@ $7.36.
 
 A few decisions behind the design:
 
-- **Four rules.** Margin and discount are what most deal desks check already. I added CAC payback
+- **Four rules.** Margin and discount are the baseline checks. I added CAC payback
   because a margin-compliant deal can still take years to earn back what it cost to win. I added
   the overage floor because it catches a margin problem that a discount change cannot fix.
 - **A search, not a fixed sequence.** For each contract term, the cheapest compliant contract value

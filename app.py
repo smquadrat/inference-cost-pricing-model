@@ -68,6 +68,14 @@ LINKS = [
 ]
 
 
+def differs(a: Any, b: Any) -> bool:
+    """True when an assumption has moved off its default. Floats compare with a tolerance, so clicking + then -
+    on a 0.01 step never reports a change."""
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return abs(a - b) > 1e-9
+    return bool(a != b)
+
+
 def show_table(df: pd.DataFrame) -> None:
     """A table on wide screens and one card per row on phones, so nothing clips at 390 px."""
     flat = df.reset_index()
@@ -228,7 +236,7 @@ with tabs[0]:
     limit = policy.standard_discount_limit(terms.contract_term_months)
     failing = {c.code for c in result.checks if c.status is not DealStatus.COMPLIANT}
 
-    changed = [f for f in FIELDS if f.where != "bench" and f.key in dflt and values.get(f.key) != dflt[f.key]]
+    changed = [f for f in FIELDS if f.where != "bench" and f.key in dflt and differs(values.get(f.key), dflt[f.key])]
     settings = (
         f"Policy: {pctr(policy.target_gm_pct)} margin target, {cushion * 100:g}-pt cushion for fixes · "
         f"{pctr(limit)} discount limit at {terms.contract_term_months} months · payback within "

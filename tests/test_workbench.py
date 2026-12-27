@@ -325,6 +325,18 @@ def _text(at) -> str:
     return " ".join([h.proto.body for h in at.html] + [m.proto.body for m in at.markdown] + [c.proto.body for c in at.caption])
 
 
+def test_rounding_drift_is_not_a_changed_assumption():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
+    at.session_state["v_ovp"] = 5.0 + 1e-12  # the AI coding list overage rate after + then - on a 0.25 step
+    at.run()
+    assert not at.exception and "assumption changed" not in _html(at)
+    at.session_state["v_ovp"] = 5.25
+    at.run()
+    assert "1 other assumption changed" in _html(at)
+
+
 def test_app_runs_headless_on_every_preset_and_loads_terms():
     from streamlit.testing.v1 import AppTest
 
