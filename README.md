@@ -1,6 +1,6 @@
 # Pricing inference cost into AI deals before approval
 
-**[Live app](https://inference-cost-pricing.streamlit.app/)** · [Pricing memo for a CFO](docs/pricing_memo.md) · [Sample approval memo (PDF)](docs/sample_approval_memo.pdf) · [Essay: Cheap tokens change who wins](https://sebastianquadrat.com/writing/cheap-tokens-change-who-wins/)
+**[Interactive demo](https://inference-cost-pricing.streamlit.app/)** · [Pricing memo for a CFO](docs/pricing_memo.md) · [Sample approval memo (PDF)](docs/sample_approval_memo.pdf) · [Essay: Cheap tokens change who wins](https://sebastianquadrat.com/writing/cheap-tokens-change-who-wins/)
 
 [![CI](https://github.com/smquadrat/inference-cost-pricing-model/actions/workflows/ci.yml/badge.svg)](https://github.com/smquadrat/inference-cost-pricing-model/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0F172A.svg)](LICENSE)
@@ -42,8 +42,9 @@ comes from this model. [A short summary of the model](https://sebastianquadrat.c
 
 [![The app’s first screen: the verdict, the evidence line, four numbers and margin as usage grows](docs/app_first_screen.png)](https://inference-cost-pricing.streamlit.app/)
 
-The first screen of the [live app](https://inference-cost-pricing.streamlit.app/) at default settings. Every number
-is synthetic. The app may take a minute to wake if nobody has opened it recently.
+The first screen of the [interactive demo](https://inference-cost-pricing.streamlit.app/) at default settings. The demo
+runs the model on one synthetic deal at a time. The comparisons across many deals below run from the command line.
+Every number is synthetic. The demo may take a minute to wake if nobody has opened it recently.
 
 **What it aims to show.** A deal desk can approve an AI deal on discount alone and still lose margin as usage grows,
 because every token costs money to serve. The app makes that visible for one deal at a time and turns a failed check
