@@ -12,16 +12,16 @@ tests the deal against four approval rules (gross margin, discount authority, CA
 minimum overage price, the overage floor) and routes it to the sales rep, the deal desk or finance. When a deal fails,
 it searches for the cheapest terms a buyer would negotiate that clear every rule, with list prices fixed.
 
-I compared it with a discount-authority rule: approve if the discount is within the rep's
+I compared it with a discount-authority rule: approve if the discount is within the rep’s
 authority and fix an over-limit deal by pulling the discount back. On 2,430 synthetic deals:
 
 - **43.7% of the deals the discount rule approved missed the 75% margin target** (29.6% to 57.2%
   across the three deal types), rising to 50.8% when usage doubled.
-- **Capping the discount fixed 11.6% of the deals outside policy. The model's changes fixed
+- **Capping the discount fixed 11.6% of the deals outside policy. The model’s changes fixed
   83.3%.** Every deal the model left open was a CAC payback breach, which its changes do not target.
 - The discount rule rarely approved a deal below the 65% margin floor: 0.6% (2.7% when usage
   doubled).
-- The model's changes raised the median net price by 13.4% across all 1,768 deals outside policy
+- The model’s changes raised the median net price by 13.4% across all 1,768 deals outside policy
   (9.3% to 19.4% by deal type). I did not model the effect on win rate.
 - **A search over negotiable terms, contract term included, cleared every deal outside policy at a
   median price rise of 10.5%,** holding margin 0.5 points above target and overage at or below 2x
@@ -40,7 +40,7 @@ comes from this model. [A short summary of the model](https://sebastianquadrat.c
 
 ## The app
 
-[![The app's first screen: the verdict, the evidence line, four numbers and margin as usage grows](docs/app_first_screen.png)](https://inference-cost-pricing.streamlit.app/)
+[![The app’s first screen: the verdict, the evidence line, four numbers and margin as usage grows](docs/app_first_screen.png)](https://inference-cost-pricing.streamlit.app/)
 
 The first screen of the [live app](https://inference-cost-pricing.streamlit.app/) at default settings. Every number
 is synthetic. The app may take a minute to wake if nobody has opened it recently.
@@ -89,15 +89,15 @@ by the same four rules. `python scripts/compare_rules.py` prints the table and
 `tests/test_comparison.py` pins the figures quoted above.
 
 The grid is deliberately harsh: 73% of its deals fall outside policy. The percentages describe this
-grid, not a real pipeline.
+grid and say nothing about a real pipeline.
 
 ## Checks that do not depend on the sample deals
 
-These are implementation and property checks, not validation against real deals. They show the
+These are implementation and property checks. They do not validate the model against real deals. They show the
 code does what its formulas and bounds say for random inputs drawn from wide ranges, so no result
 rests on the three presets. `model/robustness.py` draws 1,000 deals at random: seats, prices, discounts, terms,
 usage from 0.3x to 5x the included pool, token costs, caching, routing, support load and CAC, each
-from a wide range. The search runs with the app's settings: a 0.5-point cushion and a 2x overage cap.
+from a wide range. The search runs with the app’s settings: a 0.5-point cushion and a 2x overage cap.
 
 | Claim | Kind | Result on 1,000 random deals |
 |---|---|---|
@@ -183,7 +183,7 @@ What I left out and what would break first with real data:
    would replace them.
 3. **Win rate.** Nothing here knows what a price increase does to close rates. Win rate and sales
    cycle against discount by segment would show where extra discount stops winning deals.
-4. **CRM.** The rules run on one deal at a time in the app, not on live Salesforce quotes.
+4. **CRM.** The rules run on one deal at a time in the app and are not connected to live Salesforce quotes.
 
 Also simplified: one input and output mix and cache hit rate per deal, churn as an expected value
 with no variance, undiscounted lifetime value, single-lever breakevens in the memo and no revenue

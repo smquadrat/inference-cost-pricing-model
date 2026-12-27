@@ -5,7 +5,7 @@
 ## v4.1.0: One question, one screen
 
 - The app answers one question on one screen: whether this deal can be approved as written and what the cheapest fix is. Tabs cut from six to two (Deal check, Method).
-- First screen: the preset described in one sentence, the verdict and nearest flip, an evidence line that says what the random-deal checks do and do not show, four numbers with CAC payback beside the approval route, the margin chart with three directly labelled lines (these terms, overage at its floor, no overage) and a note on why the line has its shape, the cheapest passing terms by term with Load buttons and a three-line memo summary with the discount bridge.
+- First screen: the preset described in one sentence, the verdict and nearest flip, an evidence line that says what the random-deal checks do and do not show, four numbers with CAC payback beside the approval route, the margin chart with three directly labeled lines (these terms, overage at its floor, no overage) and a note on why the line has its shape, the cheapest passing terms by term with Load buttons and a three-line memo summary with the discount bridge.
 - CAC is now a first-screen input, so the payback check never depends on a hidden input. Growth and churn sit in All assumptions under Payback.
 - Removed from the app: Try this and Undo, the share link and page-address state, heatmaps, packaging ladder, prepaid-commit and ramp examples, cohort tables, the robustness audit table and the price table. Each stays in the code and the README.
 - Plain check names on screen. Policy thresholds show one decimal when they are not whole.

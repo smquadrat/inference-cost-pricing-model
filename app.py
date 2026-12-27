@@ -337,7 +337,7 @@ with tabs[0]:
         else:
             rate = terms.net_overage_rate
             inc = (rate * (1 - costs.support_and_se_pct_of_acv) - unit_cost) / rate
-            flat = abs(inc - econ.gross_margin_pct) < 0.01
+            flat = pct1(inc) == pct1(econ.gross_margin_pct)
             inside = f"Each extra million tokens earns {pct1(inc)} at {format_currency(rate, 2)}" + (
                 ", the same as the deal, so the line is flat." if flat else ", so margin moves toward it."
             )
@@ -409,8 +409,9 @@ with tabs[0]:
         with st.container(key="phone_margin"):
             st.plotly_chart(margin_figure(True), config=T.PLOT_CONFIG, width="stretch", key="margin_phone")
             st.html(T.line_key(ends_text))
+        start = "half of forecast usage" if grid[0] >= 0.5 else f"the included pool ({grid[0]:.2f}x forecast)"
         note = (
-            f"From half of forecast usage to four times forecast. The {format_currency(floor_rate, 2)} overage floor is "
+            f"From {start} to four times forecast. The {format_currency(floor_rate, 2)} overage floor is "
             f"the rate at which added usage earns the {pctr(policy.target_gm_pct)} target after serving and support cost."
         )
         if has_floor_line or no_overage_charged:

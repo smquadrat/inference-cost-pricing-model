@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from model import DealStatus, compute_unit_economics, evaluate_guardrails, load_scenarios, overage_floor
-from model.narrative import APPROVER_SHORT, SEARCH_EVIDENCE, deal_memo, flip_line, money, pct0, pct1, result_line, try_this
+from model.narrative import APPROVER_SHORT, SEARCH_EVIDENCE, deal_memo, flip_line, money, pct0, pct1, result_line
 from model.search import (
     DEFAULT_CUSHION,
     DEFAULT_OVERAGE_CAP,
@@ -258,20 +258,10 @@ def test_flip_line_is_true():
     assert "A 36-month term leaves it short" in flip
 
 
-def test_try_this_loads_terms_that_auto_approve():
-    r, sr, _, _, _ = _copy(CODING)
-    tt = try_this(r, sr)
-    assert tt.terms is not None
-    after = evaluate_guardrails(tt.terms, CODING.costs, CODING.policy, CODING.cohort)
-    assert after.status is DealStatus.COMPLIANT
-    r, sr, _, _, _ = _copy(VERTICAL)
-    assert try_this(r, sr).seat_only
-
-
 def test_generated_copy_follows_voice_rules():
     for s in SCENARIOS.values():
         r, sr, _, line, flip = _copy(s)
-        for text in (line.sentence, line.detail, flip, try_this(r, sr).label, try_this(r, sr).explains):
+        for text in (line.sentence, line.detail, flip):
             assert "—" not in text and ";" not in text
             assert ", and " not in text and ", or " not in text
             assert "?" not in text
@@ -296,9 +286,9 @@ def test_memo_is_built_from_the_first_screen_objects():
                 assert f"{term} months: {money(cand.net_acv)} a year, {money(cand.total_contract_value)} in total" in memo
         if sr.cheapest is not None and r.status is not DealStatus.COMPLIANT:
             for change in sr.cheapest.changes:
-                assert change in memo
+                assert change.replace("per unit", "per M") in memo
         for lever in lv:
-            assert lever.description[1:] in memo
+            assert lever.description[1:].replace("per unit", "per M") in memo
 
 
 # ---------------------------------------------------------------- registry and app

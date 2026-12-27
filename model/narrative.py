@@ -1,4 +1,4 @@
-"""Generated copy for the app: the result line, the nearest flip, Try this and the approval memo.
+"""Generated copy for the app: the result line, the nearest flip and the approval memo.
 
 Every number in these strings comes from the model results passed in. The memo is built from the
 same objects as the first screen, so the two cannot disagree. Tests check that each figure matches
@@ -284,34 +284,6 @@ def _left_phrase(code: str, terms: DealTerms, policy: GuardrailPolicy) -> str:
     return CHECK_NAMES[code]
 
 
-@dataclass(frozen=True)
-class TryThis:
-    label: str
-    explains: str
-    terms: DealTerms | None  # terms to load, or None to load the seat-only variant
-    seat_only: bool = False
-
-
-def try_this(result: GuardrailResult, search: SearchResult) -> TryThis:
-    """One scenario per state that shows where the model pushes back."""
-    if failing_codes(result) and search.cheapest is not None:
-        c = search.cheapest
-        return TryThis(
-            label="Try this: load the cheapest compliant terms",
-            explains=(
-                f"Loads a {c.term}-month package at about {money(c.net_acv)} a year "
-                f"({money(c.total_contract_value)} in total) and re-tests it."
-            ),
-            terms=c.terms,
-        )
-    return TryThis(
-        label="Try this: price the same deal with no overage",
-        explains="Sets the overage rate to zero, so usage past the pool is free. Watch margin fall as usage grows.",
-        terms=None,
-        seat_only=True,
-    )
-
-
 def _payback_line(payback: float | None) -> str:
     if payback is None:
         return "  CAC payback: not computed (no CAC given)"
@@ -331,7 +303,8 @@ def deal_memo(
     """Plain-text approval memo built from the same objects as the first screen."""
     e = result.economics
     p = e.pricing
-    unit = unit_label.rstrip("s")
+    unit = "M" if unit_label.startswith("M ") else unit_label.rstrip("s")
+    per = f"per {unit}"
     seats = (
         f"  Seats: {terms.committed_seats:,} at {format_currency(terms.list_seat_price_monthly)} list per month"
         if terms.committed_seats
@@ -350,7 +323,7 @@ def deal_memo(
         seats,
         f"  Included usage: {terms.total_included_units:,.0f} {unit_label} per month",
         f"  Forecast usage: {terms.actual_monthly_units:,.0f} {unit_label} per month",
-        f"  Overage: {terms.overage_multiplier:.2f}x list, {format_currency(terms.net_overage_rate, 2)} per {unit} net",
+        f"  Overage: {terms.overage_multiplier:.2f}x list, {format_currency(terms.net_overage_rate, 2)} {per} net",
         f"  Contract discount: {format_pct(terms.contract_discount_pct, 0)}"
         + (" (applies to overage)" if terms.discount_applies_to_overage else " (does not apply to overage)"),
         "",
@@ -385,12 +358,13 @@ def deal_memo(
         retest = f"{'auto-approves' if best.result.status is DealStatus.COMPLIANT else best.result.status.value} -> "
         retest += APPROVER_SHORT[best.result.status]
         lines += ["", f"Recommended package ({best.term} months, re-tested: {retest})"]
-        lines += [f"  - {c}" for c in best.changes]
+        lines += [f"  - {c}".replace("per unit", per) for c in best.changes]
     if levers:
         lines += ["", "Single changes tested"]
         for lv in levers:
             outcome = "clears every check" if lv.clears else "leaves " + join_and([CHECK_NAMES[c] for c in lv.failing])
-            lines.append(f"  - {lv.description[0].upper()}{lv.description[1:]}: {outcome}")
+            desc = lv.description.replace("per unit", per)
+            lines.append(f"  - {desc[0].upper()}{desc[1:]}: {outcome}")
     return "\n".join(lines)
 
 

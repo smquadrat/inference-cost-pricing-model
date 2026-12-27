@@ -249,7 +249,7 @@ def overage_cap(v: dict[str, Any]) -> float:
 
 
 def values_from_terms(t: DealTerms, preset: str) -> dict[str, Any]:
-    """Field values for a set of deal terms (Load these terms, Try this)."""
+    """Field values for a set of deal terms (Load these terms)."""
     out: dict[str, Any] = {
         "term": t.contract_term_months,
         "disc": int(round(t.contract_discount_pct * 100)),
