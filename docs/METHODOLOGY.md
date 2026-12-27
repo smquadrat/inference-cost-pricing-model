@@ -25,9 +25,9 @@ The overage floor, blended_unit / (1 - s - t), is the lowest net overage price a
 
 ## Compliant-terms search (`model/search.py`)
 
-For each contract term (12, 24, 36 months), the lowest net ACV that reaches target plus cushion is R* = V / (1 - s - t - c), with V recomputed for the term because onboarding is spread over it. The search enumerates quotable packages: included pool at 100%, 80%, 60%, 40%, 20% or 0% of the original, overage multiplier in 0.05x steps from the floor-clearing level to the cap, and for each the largest whole-percent discount within the term's limit that keeps net ACV at or above R*. The overage cap (2x list by default) is an input. Candidates are tested against all four rules cheapest first, and the first that passes is reported with its gap to R*, its total contract value and the constraint that stops it going lower (the quotable steps, the discount limit, the overage floor, the cap or payback). If cheaper candidates fail only payback, each is also tried with the smallest whole-percent discount cut that clears payback, and the cheapest result wins. When the discount reaches overage, the discount is capped so the net overage rate stays at the floor. If nothing passes, the search reports why: "no_rate" (a zero list overage rate with usage past the pool), "floor" (the floor is above the cap), "payback" or "margin". List seat price, list overage rate and the platform fee never change.
+For each contract term (12, 24, 36 months), the lowest net ACV that reaches target plus cushion is R* = V / (1 - s - t - c), with V recomputed for the term because onboarding is spread over it. The search enumerates quotable packages: included pool at 100%, 80%, 60%, 40%, 20% or 0% of the original, overage multiplier in 0.05x steps from the floor-clearing level to the cap and, for each, the largest whole-percent discount within the term's limit that keeps net ACV at or above R*. The overage cap (2x list by default) is an input. Candidates are tested against all four rules cheapest first. The first that passes is reported with its gap to R*, its total contract value and the constraint that stops it going lower (the quotable steps, the discount limit, the overage floor, the cap or payback). If cheaper candidates fail only payback, each is also tried with the smallest whole-percent discount cut that clears payback. The cheapest result wins. When the discount reaches overage, the discount is capped so the net overage rate stays at the floor. If nothing passes, the search reports why: "no_rate" (a zero list overage rate with usage past the pool), "floor" (the floor is above the cap), "payback" or "margin". List seat price, list overage rate and the platform fee never change.
 
-The nearest-flip line in the app comes from `single_lever_tests`: each negotiable term changed alone, as far as needed or allowed, and re-tested at the same cushion.
+The nearest-flip line in the app comes from `single_lever_tests`: each negotiable term changed alone as far as needed or allowed, then re-tested at the same cushion.
 
 ## Fixed sequence of fixes (v3, kept for comparison)
 
@@ -37,7 +37,7 @@ A fixed sequence in negotiating order, not a search for the smallest change:
 2. Raise the overage multiplier to the overage floor (rounded up to 0.05x).
 3. Close any remaining gap with seat price (rounded up to $1). Usage commits with no seats shrink the included pool instead (rounded down to 100 units) and then re-price any new overage at the floor.
 
-The revised terms are then tested against all four rules. The sequence has no lever for CAC payback, so a payback breach can remain; the memo and the app list it as unresolved.
+The revised terms are then tested against all four rules. The sequence has no lever for CAC payback, so a payback breach can remain. The memo and the app list it as unresolved.
 
 ## Guardrails
 
@@ -52,11 +52,11 @@ Boundaries are inclusive in the deal's favor. Overall status is the most severe 
 
 ## Prepaid commit (`model/commit.py`)
 
-The annual commit buys credits at list x (1 - commit discount). Usage draws the balance down monthly; usage past the balance is billed as true-up at the list or commit rate. At each contract-year end, unused credits roll over up to the rollover share and the rest is breakage, recognized as revenue with no serving cost. All credits expire at term end.
+The annual commit buys credits at list x (1 - commit discount). Usage draws the balance down monthly. Usage past the balance is billed as true-up at the list or commit rate. At each contract-year end, unused credits roll over up to the rollover share and the rest is breakage, recognized as revenue with no serving cost. All credits expire at term end.
 
 ## Ramp (`model/ramp.py`)
 
-Seats step up by contract year (for seatless commits, the commit steps up). Usage per seat is constant. With a price lock, year-1 rates hold for the term; without, rates follow list uplift. Effective discount is measured against current list each year.
+Seats step up by contract year (for seatless commits, the commit steps up). Usage per seat is constant. With a price lock, year-1 rates hold for the term. Without one, rates follow list uplift. Effective discount is measured against current list each year.
 
 ## Packaging (`model/packaging.py`)
 
@@ -72,4 +72,4 @@ A fixed grid of 2,430 synthetic deals: the three presets, nine discounts (0% to 
 
 ## Random-deal checks (`model/robustness.py`)
 
-1,000 deals drawn from wide ranges (seed 7, seeds 1 to 3 in tests), once independently and once with correlation through a latent deal size. The search runs with the app's 0.5-point cushion and 2x cap. Properties checked: the overage floor identity (on the deals with overage and a floor between 0.5x and 3x list), margin moving monotonically toward its incremental level 1 - s - unit cost / r without crossing it (on the deals with overage), and that every search package passes all four rules, keeps list prices and the platform fee, stays within the cap and costs at least R*. Each package's margin, discount limit, overage floor and cap are recomputed in plain arithmetic without the model's pricing or approval functions. For every deal with no package, the most profitable quotable terms (no discount, no pool, overage at the cap, each term) are tested and must fail too. That is strong evidence, not a proof: the search only cuts the included pool, and payback follows the cohort path. Payback is also left out of the independent recomputation for the same reason. `policy_sweep` reruns the search across three term bonuses and three caps. These are implementation and property checks on synthetic inputs, not validation against real deals.
+1,000 deals drawn from wide ranges (seed 7, seeds 1 to 3 in tests), once independently and once with correlation through a latent deal size. The search runs with the app's 0.5-point cushion and 2x cap. Properties checked: the overage floor identity (on the deals with overage and a floor between 0.5x and 3x list), margin moving monotonically toward its incremental level 1 - s - unit cost / r without crossing it (on the deals with overage) and that every search package passes all four rules, keeps list prices and the platform fee, stays within the cap and costs at least R*. Each package's margin, discount limit, overage floor and cap are recomputed in plain arithmetic without the model's pricing or approval functions. For every deal with no package, the most profitable quotable terms (no discount, no pool, overage at the cap, each term) are tested and must fail too. That is strong evidence, not a proof: the search only cuts the included pool and payback follows the cohort path. Payback is also left out of the independent recomputation for the same reason. `policy_sweep` reruns the search across three term bonuses and three caps. These are implementation and property checks on synthetic inputs, not validation against real deals.

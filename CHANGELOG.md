@@ -4,8 +4,8 @@
 
 ## v4.1.0: One question, one screen
 
-- The app answers one question on one screen: can this deal be approved as written, and what is the cheapest fix? Tabs cut from six to two (Deal check, Method).
-- First screen: the preset described in one sentence, the verdict and nearest flip, an evidence line that says what the random-deal checks do and do not show, four numbers with CAC payback beside the approval route, the margin chart with three directly labelled lines (these terms, overage at its floor, no overage) and a note on why the line has its shape, the cheapest passing terms by term with Load buttons, and a three-line memo summary with the discount bridge.
+- The app answers one question on one screen: whether this deal can be approved as written and what the cheapest fix is. Tabs cut from six to two (Deal check, Method).
+- First screen: the preset described in one sentence, the verdict and nearest flip, an evidence line that says what the random-deal checks do and do not show, four numbers with CAC payback beside the approval route, the margin chart with three directly labelled lines (these terms, overage at its floor, no overage) and a note on why the line has its shape, the cheapest passing terms by term with Load buttons and a three-line memo summary with the discount bridge.
 - CAC is now a first-screen input, so the payback check never depends on a hidden input. Growth and churn sit in All assumptions under Payback.
 - Removed from the app: Try this and Undo, the share link and page-address state, heatmaps, packaging ladder, prepaid-commit and ramp examples, cohort tables, the robustness audit table and the price table. Each stays in the code and the README.
 - Plain check names on screen. Policy thresholds show one decimal when they are not whole.
@@ -32,12 +32,12 @@
 ## v2.0.0: Decide and fix
 
 - Recommended fix: a fixed sequence of standard changes in negotiating order. The app applies it in one click.
-- Approval memo with Markdown download; approval matrix by margin and discount band.
+- Approval memo with Markdown download and an approval matrix by margin and discount band.
 - Prepaid commit against pay-as-you-go: drawdown, breakage, rollover and true-up.
-- Multi-year ramps with price locks; discount authority that grows with term.
-- Small-model routing; packaging tiers with price fences and the usage a seat price can carry.
-- Public list-price benchmarks with sources; assumptions page.
-- 52 tests; pinned versions; ruff and mypy in CI.
+- Multi-year ramps with price locks. Discount authority that grows with term.
+- Small-model routing. Packaging tiers with price fences and the usage a seat price can carry.
+- Public list-price benchmarks with sources and an assumptions page.
+- 52 tests, pinned versions, ruff and mypy in CI.
 
 ## v1.0.0: Measure
 
@@ -46,4 +46,4 @@
 - Four approval rules with single-lever breakevens to 75% gross margin.
 - Discount-by-usage and cache-by-overage sensitivity grids.
 - Three-year cohort NRR, CAC payback and LTV:CAC.
-- Three synthetic presets; 33 tests; Streamlit app.
+- Three synthetic presets, 33 tests and a Streamlit app.

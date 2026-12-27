@@ -75,7 +75,7 @@ table (`data/benchmarks.json`, sources in [ASSUMPTIONS.md](docs/ASSUMPTIONS.md))
 - Costs inference from the input and output token mix, prompt caching and the share of traffic
   sent to a smaller model, using public Anthropic and OpenAI list prices.
 - **Finds the overage floor.** Below it, extra usage lowers margin, so margin tops out under
-  target however much the customer grows. A bigger or smaller discount does not change that; the
+  target however much the customer grows. A bigger or smaller discount does not change that. The
   overage price or the seat price has to move.
 - Writes an approval memo for the deal desk ticket, with the approver and the proposed changes.
 - It does not know your win rates, your real serving cost or how usage spreads across seats.
@@ -111,7 +111,7 @@ from a wide range. The search runs with the app's settings: a 0.5-point cushion 
 
 751 of the 1,000 deals fall outside policy. In 329 of the 403 with no package, the overage floor is
 above 2x list: the price book charges less for usage than it costs to serve, which no deal term can
-fix, and the app says so instead of proposing terms. The same properties hold on three other seeds
+fix. The app says so instead of proposing terms. The same properties hold on three other seeds
 and when deal size drives seats, discount, term and CAC together (329 packages for 686 flagged
 deals).
 
@@ -141,7 +141,7 @@ A few decisions behind the design:
   move. Margin must clear the target plus a 0.5-point cushion. Candidates are tried cheapest first
   until one passes all four rules. When payback binds, the search cuts the discount by whole percents
   until payback clears. When nothing passes, it says why: the floor is above the cap, payback cannot
-  be met, or margin cannot reach the bar at these list prices. Version 3 used a fixed sequence in negotiating order that could raise list
+  be met or margin cannot reach the bar at these list prices. Version 3 used a fixed sequence in negotiating order that could raise list
   seat price. It stays in the code for the comparison.
 - **Left out on purpose.** Payment terms, list-price uplifts and multi-year prepayment are not
   levers. CAC has no lever, so a deal can stay open on payback alone.
@@ -167,8 +167,8 @@ synthetic deal.
 |---|---|---|
 | v1: Measure | Inference cost on the quote, margin from 0.5x to 4x usage, four approval rules, three-year retention and payback | Flagged deals but named no approver and proposed no changes |
 | v2: Decide and fix | Approval routing, proposed changes in negotiating order, prepaid commitments, ramps, packaging, public price benchmarks | No evidence that the approach beat the rule teams already use |
-| v3: Explain and compare | The discount-rule comparison, a re-test of the proposed changes against all four rules, recovery checks, the CFO memo and diagrams | The fixed sequence of fixes could raise list price; evidence rested on the sample deals |
-| v4: Search and test | The compliant-terms search with contract term and an overage cap, a workbench app with a generated result line, the nearest flip and a memo built from the same objects, and checks on 1,000 random deals | Still synthetic (see Limitations) |
+| v3: Explain and compare | The discount-rule comparison, a re-test of the proposed changes against all four rules, recovery checks, the CFO memo and diagrams | The fixed sequence of fixes could raise list price. Evidence rested on the sample deals |
+| v4: Search and test | The compliant-terms search with contract term and an overage cap. A workbench app with a generated result line, the nearest flip and a memo built from the same objects. Checks on 1,000 random deals | Still synthetic (see Limitations) |
 
 Details are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -216,7 +216,7 @@ ui/                     Page style, field registry and session state for the app
 static/                 Inter and Newsreader fonts (SIL Open Font License)
 model/tiers.py          Deal terms and pricing
 model/economics.py      Inference cost, gross margin, approval rules, fixed sequence of fixes, cohort, memo
-model/search.py         Cheapest compliant terms by contract term, and single-lever tests
+model/search.py         Cheapest compliant terms by contract term plus single-lever tests
 model/narrative.py      The app's generated result line, nearest flip and stress test
 model/robustness.py     Property checks on randomly drawn deals
 model/comparison.py     Comparison with a discount-only approval rule and with the search

@@ -6,7 +6,7 @@ The deals in the presets are synthetic. Model and product prices are public list
 
 | Assumption | Value in presets | Basis |
 |---|---|---|
-| Frontier model list price | $2.00 input / $10.00 output per M tokens (coding); $4.00 / $20.00 (vertical) | Claude Sonnet 5.5 and Opus 5.5 list prices; OpenAI gpt-6.2-sol is also $2.00 / $10.00. [Anthropic pricing](https://platform.claude.com/en/docs/about-claude/pricing), [OpenAI pricing](https://developers.openai.com/api/docs/pricing) |
+| Frontier model list price | $2.00 input / $10.00 output per M tokens (coding), $4.00 / $20.00 (vertical) | Claude Sonnet 5.5 and Opus 5.5 list prices. OpenAI gpt-6.2-sol is also $2.00 / $10.00. [Anthropic pricing](https://platform.claude.com/en/docs/about-claude/pricing), [OpenAI pricing](https://developers.openai.com/api/docs/pricing) |
 | Small model list price | $0.10 input / $0.50 output per M tokens | Claude Haiku 5.5 (prompts up to 100K tokens) and OpenAI gpt-6-luna. Same sources. |
 | Cache read discount | 95% (cache reads at 0.05x input) | Sonnet 5.5 and Opus 5.5 cache-hit pricing. Haiku 5.5 and some OpenAI models use 0.10x. Cache writes are not modeled. |
 | Prompt cache hit rate | 80% coding, 50% vertical, 40% API | Assumption. Coding agents resend large repository context, which keeps hit rates high. Document workflows vary more. |
@@ -22,8 +22,8 @@ The deals in the presets are synthetic. Model and product prices are public list
 |---|---|---|
 | Coding seat list price | $40 per seat per month | Close to Copilot Enterprise ($39 per user per month). [GitHub Copilot plans](https://docs.github.com/en/copilot/concepts/billing/organizations-and-enterprises) |
 | Coding tier ladder | $24 / $40 / $60 | Assumption shaped like public good, better and best ladders, such as Copilot Business at $19 and Enterprise at $39. |
-| Vertical seat list price | $180 per seat per month | Assumption. Professional-services AI tools sell at a premium to horizontal tools; public list prices are rarely published. |
-| API commit discount | 25% on a synthetic $1.44M annual commit | Assumption. Volume discounts on prepaid commits are standard practice; providers do not publish discount schedules. |
+| Vertical seat list price | $180 per seat per month | Assumption. Professional-services AI tools sell at a premium to horizontal tools. Public list prices are rarely published. |
+| API commit discount | 25% on a synthetic $1.44M annual commit | Assumption. Volume discounts on prepaid commits are standard practice. Providers do not publish discount schedules. |
 
 #### Policy thresholds
 
@@ -42,4 +42,4 @@ The deals in the presets are synthetic. Model and product prices are public list
 
 Cache write premiums, batch discounts, regional pricing multipliers, revenue recognition timing for prepaid commits, sales commissions and variance in usage across users. See Limitations in the README.
 
-List prices were checked on 2026-12-27. Providers change prices often; verify before citing.
+List prices were checked on 2026-12-27. Providers change prices often. Verify before citing.
