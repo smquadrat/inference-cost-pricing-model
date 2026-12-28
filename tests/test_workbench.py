@@ -284,6 +284,12 @@ def test_memo_is_built_from_the_first_screen_objects():
         assert line.full in memo and flip in memo
         assert f"Status: {line.chip}" in memo and line.chip == APPROVER_SHORT[r.status]
         assert "NRR" not in memo and "seat price to" not in memo
+        assert "Cheapest terms that pass, by contract term" in memo and "compliant" not in memo.lower()
+        words = {"Passes", "Fails: deal desk signs off", "Fails: VP Finance signs off"}
+        block = memo.split("Policy checks\n", 1)[1].split("\n\n", 1)[0].splitlines()
+        checks = [ln.split(": ", 1)[1].split(". ", 1)[0] for ln in block]
+        assert len(checks) == 4 and set(checks) <= words
+        assert "REVIEW" not in memo and "BLOCKED" not in memo and "->" not in memo
         assert "0.5-point cushion" in memo and "at most 2x list" in memo
         for term, cand in sr.by_term.items():
             if cand is not None:

@@ -232,7 +232,7 @@ ui/                     Page style, field registry and session state for the app
 static/                 Inter and Newsreader fonts (SIL Open Font License)
 model/tiers.py          Deal terms and pricing
 model/economics.py      Inference cost, gross margin, approval rules, fixed sequence of fixes, cohort, memo
-model/search.py         Cheapest compliant terms by contract term plus single-lever tests
+model/search.py         Cheapest terms that pass, by contract term, plus single-lever tests
 model/narrative.py      The app's generated result line, nearest flip and stress test
 model/robustness.py     Property checks on randomly drawn deals
 model/comparison.py     Comparison with a discount-only approval rule and with the search

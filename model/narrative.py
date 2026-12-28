@@ -343,12 +343,18 @@ def deal_memo(
         "",
         "Policy checks",
     ]
-    status_word = {DealStatus.COMPLIANT: "Passes", DealStatus.REVIEW: "Review", DealStatus.BLOCKED: "Blocked"}
+    status_word = {
+        DealStatus.COMPLIANT: "Passes",
+        DealStatus.REVIEW: "Fails: deal desk signs off",
+        DealStatus.BLOCKED: "Fails: VP Finance signs off",
+    }
     label = {"GM-01": "Gross margin", "DSC-01": "Discount", "PAY-01": "CAC payback", "OVG-01": "Overage rate"}
-    lines += [f"  {label.get(c.code, c.code)}: {status_word[c.status]}. {c.citation}" for c in result.checks]
+    lines += [
+        f"  {label.get(c.code, c.code)}: {status_word[c.status]}. {c.citation}".replace("per unit", per) for c in result.checks
+    ]
     lines += [
         "",
-        f"Cheapest compliant terms by contract term ({search.cushion * 100:g}-point cushion, "
+        f"Cheapest terms that pass, by contract term ({search.cushion * 100:g}-point cushion, "
         f"overage at most {search.overage_cap:g}x list, list prices and platform fee unchanged)",
     ]
     for term, cand in search.by_term.items():
@@ -362,8 +368,7 @@ def deal_memo(
         )
     best = search.cheapest
     if best is not None and failing_codes(result):
-        retest = f"{'auto-approves' if best.result.status is DealStatus.COMPLIANT else best.result.status.value} -> "
-        retest += APPROVER_SHORT[best.result.status]
+        retest = APPROVER_SHORT[best.result.status].lower()
         lines += ["", f"Recommended package ({best.term} months, re-tested: {retest})"]
         lines += [f"  - {c}".replace("per unit", per) for c in best.changes]
     if levers:
