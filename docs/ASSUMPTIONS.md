@@ -34,7 +34,7 @@ The deals in the presets are synthetic. Model and product prices are public list
 | Standard discount authority | 20% (12 months), 25% (24 months), 30% (36 months) | Assumption. Longer committed terms earn more authority. |
 | Exception discount authority | 35% (12 months), plus the same term allowance | Assumption. |
 | CAC payback | 14 months standard, 24 months escalation | Assumption. Enterprise software payback on a gross-profit basis commonly runs 12 to 24 months. |
-| Overage cap | 2x list | Assumption and an input in All assumptions. The highest overage multiple the search may quote. A deal whose overage floor is above it needs a price-book change. |
+| Overage cap | 2x list | Assumption and an input on the Assumptions tab. The highest overage multiple the search may quote. A deal whose overage floor is above it needs a price-book change. |
 | Margin cushion | 0.5 points above target | Assumption and an input. The search must clear target plus cushion, so a small cost change does not send its package back to review. |
 | Support and SE load | 3% to 6% of ACV | Assumption. Higher for vertical products with heavier onboarding. |
 

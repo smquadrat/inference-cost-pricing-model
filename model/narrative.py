@@ -142,7 +142,10 @@ def result_line(
 
     chip = "Blocked" if result.status is DealStatus.BLOCKED else "Needs sign-off"
     n = len(failing)
-    lead = f"{COUNT_WORDS[n]} of four checks fail" if n > 1 else "One of four checks fails"
+    if n == 4:
+        lead = "All four checks fail"
+    else:
+        lead = f"{COUNT_WORDS[n]} of four checks fail" if n > 1 else "One of four checks fails"
     phrases = [_check_phrase(code, terms, result, policy) for code in failing]
     sentence = f"{lead}: {join_and(phrases)}."
 
@@ -243,7 +246,10 @@ def flip_line(
         text += f" {_cap(join_and(tried))} {'leaves' if len(tried) == 1 else 'each leave'} {'it' if n == 1 else 'them'} short."
     need = overage_needed(terms, costs, policy, search.cushion)
     if need is not None and need > search.overage_cap + 1e-9:
-        text += f" Overage alone would need {need:.2f}x list, above the {search.overage_cap:g}x cap."
+        text += (
+            f" Overage alone would need {format_currency(terms.overage_unit_price * need, 2)} per unit ({need:.2f}x list), "
+            f"above the {search.overage_cap:g}x cap."
+        )
     return text
 
 
@@ -323,7 +329,7 @@ def deal_memo(
         seats,
         f"  Included usage: {terms.total_included_units:,.0f} {unit_label} per month",
         f"  Forecast usage: {terms.actual_monthly_units:,.0f} {unit_label} per month",
-        f"  Overage: {terms.overage_multiplier:.2f}x list, {format_currency(terms.net_overage_rate, 2)} {per} net",
+        f"  Overage: {format_currency(terms.net_overage_rate, 2)} {per} net, {terms.overage_multiplier:.2f}x list",
         f"  Contract discount: {format_pct(terms.contract_discount_pct, 0)}"
         + (" (applies to overage)" if terms.discount_applies_to_overage else " (does not apply to overage)"),
         "",

@@ -110,8 +110,8 @@ def describe_changes(before: DealTerms, after: DealTerms) -> list[str]:
         out.append(f"Discount {format_pct(before.contract_discount_pct, 0)} to {format_pct(after.contract_discount_pct, 0)}")
     if abs(after.overage_multiplier - before.overage_multiplier) > _EPS:
         out.append(
-            f"Overage {before.overage_multiplier:.2f}x to {after.overage_multiplier:.2f}x list "
-            f"({format_currency(after.list_overage_rate, 2)} per unit)"
+            f"Overage {format_currency(before.list_overage_rate, 2)} to {format_currency(after.list_overage_rate, 2)} "
+            f"per unit ({before.overage_multiplier:.2f}x to {after.overage_multiplier:.2f}x list)"
         )
     if abs(after.included_monthly_units - before.included_monthly_units) > _EPS:
         basis = " per seat" if after.included_units_basis == "per_seat" else ""
@@ -398,7 +398,7 @@ def single_lever_tests(
     m = overage_needed(terms, costs, policy, cushion)
     if m is not None and terms.overage_multiplier + _EPS < m <= overage_cap + _EPS:
         t = terms.model_copy(update={"overage_multiplier": m})
-        trials.append(("overage", f"overage at {m:.2f}x list ({format_currency(t.list_overage_rate, 2)} per unit)", t))
+        trials.append(("overage", f"overage at {format_currency(t.list_overage_rate, 2)} per unit ({m:.2f}x list)", t))
 
     out: list[LeverTest] = []
     for lever, desc, t in trials:

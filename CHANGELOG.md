@@ -2,6 +2,14 @@
 
 ![Build progression](docs/diagrams/build_progression.png)
 
+## v4.2.0: Explained controls and an Assumptions tab
+
+- The first screen keeps five controls (six for API commit): term, discount, included tokens, the overage price in dollars per million tokens and forecast usage. Each prints a one-line explanation under it. The discount explanation follows the example's terms and the Assumptions tab.
+- The All assumptions pop-up is replaced by an Assumptions tab. Every other value the example sets is there, grouped and explained, with the verdict on top. The settings line counts changed assumptions and the tab has its own reset.
+- New waterfall in the deal check, from list price to gross profit. The page reads verdict, then where the money goes, then the cheapest terms that pass. The on-screen memo summary is gone. The memo still downloads.
+- Overage copy leads with dollars ("$9.50 per M (1.90x list)"). The overage control keeps to the 0.5x to 3x of the live list rate that the model accepts.
+- Synthetic is said once, in the header. The random-deal audit line moved to Method. "All four checks fail" replaces "All four of four".
+
 ## v4.1.0: One question, one screen
 
 - The app answers one question on one screen: whether this deal can be approved as written and what the cheapest fix is. Tabs cut from six to two (Deal check, Method).

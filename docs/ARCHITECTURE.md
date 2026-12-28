@@ -9,7 +9,7 @@ flowchart LR
     subgraph Inputs
         A[Deal presets<br/>scenarios/*.json]
         B[Public list prices<br/>data/benchmarks.json]
-        C[Deal-desk inputs<br/>workbench panel and URL]
+        C[Deal-desk inputs<br/>first screen and Assumptions tab]
     end
     subgraph Model["Model layer: pure Python, validated with Pydantic"]
         P[Pricing<br/>tiers.py]
@@ -23,7 +23,7 @@ flowchart LR
         S[Sensitivity<br/>sensitivity.py]
     end
     subgraph Outputs
-        U[Streamlit workbench<br/>6 tabs]
+        U[Streamlit app<br/>3 tabs]
         M[Approval memo<br/>Markdown export]
         T[CI<br/>pytest, ruff, mypy]
     end

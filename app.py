@@ -7,6 +7,7 @@ look, the field registry and session state. Audits and secondary analyses live i
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -49,6 +50,7 @@ from ui.deal_fields import (
     LABEL_TO_PRESET,
     PRESET_LABELS,
     PRESETS,
+    SEATED,
     build_inputs,
     defaults_for,
     overage_cap,
@@ -138,14 +140,50 @@ def on_reset() -> None:
     clear_all()
 
 
+def on_reset_assumptions() -> None:
+    load_values([f for f in FIELDS if f.where == "tab"], defaults(preset_now()))
+
+
 def on_load_terms(values: dict[str, Any]) -> None:
     load_values([BY_KEY[k] for k in values], values)
+
+
+def disc_help(scen: Scenario, seats: int, on_overage: bool) -> str:
+    """The discount explanation, written from what these terms actually discount, including Assumptions-tab changes."""
+    base = "Off seats and the platform fee." if seats else "Off the platform commit."
+    left_out = [x for x, on in (("overage", on_overage), ("add-ons", scen.deal.discount_applies_to_addons)) if not on]
+    if not left_out:
+        return base[:-1] + ", overage and add-ons."
+    tail = " and ".join(left_out)
+    verb = "is" if left_out == ["overage"] else "are"
+    return f"{base} {tail[0].upper() + tail[1:]} {verb} not discounted."
+
+
+def bench_field(f: Any, scen: Scenario, dflt: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
+    """Per-example wording and bounds for the first-screen controls that need them, with the defaults to draw them."""
+    if f.key == "disc":
+        seats = int(current(BY_KEY["seats"], dflt)) if preset_now() in SEATED else 0
+        return replace(f, help=disc_help(scen, seats, bool(current(BY_KEY["dov"], dflt)))), dflt
+    if f.key == "ovr":
+        # The model accepts 0.5x to 3x the list overage rate, so the dollar control keeps to that range. The list rate
+        # can change on the Assumptions tab, so read the live value and pull the price back inside the range.
+        rate = float(current(BY_KEY["ovp"], dflt))
+        lo, hi = round(rate * 0.5, 2), round(rate * 3.0, 2)
+
+        def clamp(x: float) -> float:
+            return min(max(float(x), lo), hi)
+
+        if "ovr" in st.session_state:
+            st.session_state["ovr"] = clamp(st.session_state["ovr"])
+        return replace(f, lo=lo, hi=hi), {**dflt, "ovr": clamp(dflt["ovr"])}
+    return f, dflt
 
 
 def discount_bridge(terms: Any, pricing: Any) -> str:
     """One line that reconciles the contract discount with the discount on the whole list value."""
     d = terms.contract_discount_pct
-    parts = [("seats and the platform fee", pricing.list_platform_monthly + pricing.list_seat_monthly)]
+    first = "seats and the platform fee" if terms.committed_seats else "the platform commit"
+    parts = [(first, pricing.list_platform_monthly + pricing.list_seat_monthly)]
     left_out: list[tuple[str, float]] = []
     for name, amount, applies in (
         ("overage", pricing.list_overage_monthly, terms.discount_applies_to_overage),
@@ -154,7 +192,7 @@ def discount_bridge(terms: Any, pricing: Any) -> str:
         if amount > 0:
             (parts if applies else left_out).append((name, amount))
     base = sum(a for _, a in parts) * 12
-    on = " and ".join(n for n, _ in parts) if len(parts) < 3 else "seats, the platform fee, overage and add-ons"
+    on = " and ".join(n for n, _ in parts) if len(parts) < 3 else f"{first}, overage and add-ons"
     if d == 0:
         return "No contract discount on these terms."
     if not left_out or pricing.list_acv <= 0:
@@ -174,7 +212,7 @@ def discount_bridge(terms: Any, pricing: Any) -> str:
 # --------------------------------------------------------------------------
 
 st.html(T.header(APP_NAME, [LINKS[0], LINKS[2]]))
-tabs = st.tabs(["Deal check", "Method"], key="tab", on_change="rerun")
+tabs = st.tabs(["Deal check", "Assumptions", "Method"], key="tab", on_change="rerun")
 
 with tabs[0]:
     head_l, head_r = st.columns([2, 1], vertical_alignment="bottom")
@@ -198,16 +236,18 @@ with tabs[0]:
         derived_slot = st.empty()
         bench = [f for f in FIELDS if f.where == "bench" and f.applies(preset)]
         values: dict[str, Any] = {}
-        for group, tag in (("Deal terms", ""), ("Usage and cost", "assumptions"), ("Payback", "assumption")):
-            st.html(T.group_label(group, tag))
+        for group, tag in (("Deal terms", ""), ("Usage", "assumption")):
             fs = [f for f in bench if f.group == group]
+            if not fs:
+                continue
+            st.html(T.group_label(group, tag))
             for i in range(0, len(fs), 2):
                 cols = st.columns(2)
                 for col, f in zip(cols, fs[i : i + 2]):
-                    values[f.key] = render(f, dflt, col)
-        b1, b2 = st.columns(2)
-        open_dialog = b1.button("All assumptions", width="stretch")
-        b2.button("Reset", on_click=on_reset, width="stretch")
+                    bf, bd = bench_field(f, scen, dflt)
+                    values[f.key] = render(bf, bd, col)
+        fixed_slot = st.empty()
+        st.button("Reset", on_click=on_reset, width="stretch")
 
     for f in FIELDS:
         if f.key not in values:
@@ -219,6 +259,22 @@ with tabs[0]:
         st.error("Inputs failed validation. " + "; ".join(e["msg"] for e in exc.errors()))
         st.stop()
 
+    fixed_bits = []
+    if terms.committed_seats:
+        fixed_bits.append(
+            f"{terms.committed_seats:,} seats at {format_currency(terms.list_seat_price_monthly, 0)} list, a "
+            f"{format_currency(terms.base_platform_fee_monthly, 0)} platform fee and "
+            f"{format_currency(terms.enterprise_addon_monthly, 0)} in add-ons a month"
+        )
+    else:
+        fixed_bits.append(f"{format_currency(terms.enterprise_addon_monthly, 0)} in add-ons a month")
+    fixed_bits.append(f"cache hit {costs.prompt_cache_hit_rate:.0%}")
+    fixed_bits.append(
+        f"small-model share {costs.small_model_route_pct:.0%}" if costs.small_model_route_pct else "no small-model routing"
+    )
+    fixed_bits.append(f"customer acquisition cost (CAC) {money(cohort.cac)}")
+    fixed_slot.html(T.note("Set for this example: " + ", ".join(fixed_bits) + ". Change these and more on the Assumptions tab."))
+
     result = evaluate_guardrails(terms, costs, policy, cohort)
     econ = result.economics
     pricing = econ.pricing
@@ -229,19 +285,26 @@ with tabs[0]:
     flip = flip_line(terms, costs, result, search, policy, levers, cohort)
     # Generated copy says "per unit" so it works for any preset. Name the unit where it is a million tokens.
     per = "per M" if scen.unit_label.startswith("M ") else "per unit"
-    flip = flip.replace("per unit", per)
+
+    def tokens(text: str) -> str:
+        """Name the unit in generated copy where it is a million tokens."""
+        if not scen.unit_label.startswith("M "):
+            return text
+        return text.replace("per unit", "per M").replace("units a month", "M tokens a month")
+
+    flip = tokens(flip)
     cohort_result = simulate_cohort_nrr(terms, costs, cohort)
     payback = cohort_result.cac_payback_months
     floor_rate = result.adjustments.overage_floor
     limit = policy.standard_discount_limit(terms.contract_term_months)
     failing = {c.code for c in result.checks if c.status is not DealStatus.COMPLIANT}
 
-    changed = [f for f in FIELDS if f.where != "bench" and f.key in dflt and differs(values.get(f.key), dflt[f.key])]
+    changed = [f for f in FIELDS if f.where == "tab" and f.key in dflt and differs(values.get(f.key), dflt[f.key])]
     settings = (
         f"Policy: {pctr(policy.target_gm_pct)} margin target, {cushion * 100:g}-pt cushion for fixes · "
         f"{pctr(limit)} discount limit at {terms.contract_term_months} months · payback within "
         f"{policy.max_payback_months:g} months · overage cap {cap:g}x"
-        + (f" · {len(changed)} other assumption{'s' if len(changed) > 1 else ''} changed" if changed else "")
+        + (f" · {len(changed)} assumption{'s' if len(changed) > 1 else ''} changed" if changed else "")
     )
     settings_short = f"{pctr(policy.target_gm_pct)} target · {pctr(limit)} limit at {terms.contract_term_months} mo" + (
         f" · {len(changed)} changed" if changed else ""
@@ -261,14 +324,7 @@ with tabs[0]:
     )
 
     with result_area:
-        st.html(T.result_block(line.chip, line.tone, line.sentence, flip, settings, line.detail, settings_short))
-        st.html(
-            T.note(
-                f"Synthetic deal. All {ROBUSTNESS_EVIDENCE['found']:,.0f} packages found across "
-                f"{ROBUSTNESS_EVIDENCE['deals']:,.0f} random synthetic deals passed every check. That tests the code, "
-                "not whether the policy fits a real company."
-            )
-        )
+        st.html(T.result_block(line.chip, line.tone, line.sentence, flip, settings, "", settings_short))
 
     with right:
         if terms.overage_units > 0:
@@ -300,7 +356,8 @@ with tabs[0]:
                     (
                         "Approval route",
                         APPROVER_SHORT[result.status],
-                        f"payback {payback_txt.replace(' months', ' mo')}, limit {policy.max_payback_months:g}",
+                        f"payback {payback_txt.replace(' months', ' mo')} on {money(cohort.cac)} CAC, "
+                        f"limit {policy.max_payback_months:g}",
                         "PAY-01" in failing,
                     ),
                 ]
@@ -376,7 +433,12 @@ with tabs[0]:
                 y=policy.target_gm_pct * 100,
                 line=dict(color=T.MUTED, width=1.2, dash="dash"),
                 annotation_text=f"{pctr(policy.target_gm_pct)} target",
-                annotation_position="top left",
+                # Below the line when the curves start at or above the target, so the label never sits on a line.
+                annotation_position=(
+                    "bottom left"
+                    if max(float(curve[s_].iloc[0] * 100) for s_, _, _, _ in plotted) >= policy.target_gm_pct * 100 - 3
+                    else "top left"
+                ),
                 annotation_font=dict(color=T.MUTED, size=12),
             )
             if pool and terms.actual_monthly_units and pool / terms.actual_monthly_units < 4:
@@ -423,15 +485,73 @@ with tabs[0]:
         with st.expander("Show as table"):
             st.dataframe(pd.DataFrame(columns), hide_index=True, width="stretch")
 
+    # ---------------------------------------------------------------- where the money goes
+    st.html('<div class="wb-hr"></div>')
+    st.markdown("#### Where the money goes")
+    # Waterfall from list price to gross profit: where the contract value goes, a year.
+    flow = [
+        ("List price", pricing.list_acv, "absolute"),
+        ("Discount", -pricing.discount_annual, "relative"),
+        ("Net contract value", pricing.net_acv, "total"),
+        ("Inference", -econ.inference_cogs, "relative"),
+        ("Infrastructure", -econ.infra_cogs, "relative"),
+        ("Support and SE", -econ.support_se_cogs, "relative"),
+        ("Onboarding", -econ.onboarding_amortized, "relative"),
+        ("Gross profit", econ.gross_profit, "total"),
+    ]
+    flow = [x for x in flow if x[2] != "relative" or abs(x[1]) >= 0.5]
+    st.html(
+        T.chart_title(
+            "From list price to gross profit, a year",
+            f"Gross profit is {pct1(econ.gross_margin_pct)} of net contract value, against a "
+            f"{pctr(policy.target_gm_pct)} target. Onboarding is spread over the {terms.contract_term_months}-month term.",
+        )
+    )
+    wf = go.Figure(
+        go.Waterfall(
+            orientation="h",
+            y=[x[0] for x in flow],
+            x=[x[1] for x in flow],
+            measure=[x[2] for x in flow],
+            text=[("−" if x[1] < 0 else "") + money(abs(x[1])) for x in flow],
+            textposition="outside",
+            textfont=dict(color=T.INK),
+            connector=dict(line=dict(color=T.RULE, width=1)),
+            increasing=dict(marker=dict(color=T.GREY)),
+            decreasing=dict(marker=dict(color=T.LIGHT)),
+            totals=dict(marker=dict(color=T.INK)),
+            cliponaxis=False,
+            hovertemplate="%{y}: %{x:$,.0f}<extra></extra>",
+        )
+    )
+    T.base_layout(wf, height=300, showlegend=False)
+    wf.update_layout(margin=dict(l=10, r=10, t=10, b=10))
+    wf.update_yaxes(autorange="reversed", showgrid=False)
+    levels = [0.0]
+    for _, amount, kind in flow:
+        levels.append(amount if kind != "relative" else levels[-1] + amount)
+    # Room for the value labels outside the bars on both ends, sized to the whole range so a phone never clips them.
+    low, high = min(0.0, min(levels)), max(levels)
+    pad = (high - low) * 0.3
+    x_lo = low - pad if low < 0 else 0.0
+    x_top = high + pad
+    span = x_top - x_lo  # the whole axis, so a deep loss still gets four or five ticks
+    x_step = 10 ** math.floor(math.log10(span / 2)) if span > 0 else 1
+    while span / x_step > 4:
+        x_step *= 2
+    x_ticks = [i * x_step for i in range(math.floor(x_lo / x_step), int(x_top // x_step) + 1)]
+    wf.update_xaxes(range=[x_lo, x_top], tickvals=x_ticks, ticktext=[money(t_).replace("-", "−") for t_ in x_ticks], tickangle=0)
+    st.plotly_chart(wf, config=T.PLOT_CONFIG, width="stretch")
+    st.html(T.note(discount_bridge(terms, pricing)))
+
     # ---------------------------------------------------------------- the fix
     st.html('<div class="wb-hr"></div>')
     st.markdown("#### Cheapest terms that pass")
     st.html(
         T.note(
-            f"List prices stay fixed. The search moves only what a buyer negotiates: term, discount, overage multiple "
-            f"(up to {cap:g}x list) and included pool. Margin must clear {pct1(search.target_gm_pct)}, the "
-            f"{pctr(policy.target_gm_pct)} target plus a {cushion * 100:g}-point cushion so rounding cannot tip a "
-            "loaded deal back under it."
+            f"List prices stay fixed. The search changes only term, discount, overage price (up to {cap:g}x list) and "
+            f"included pool. Margin must clear {pct1(search.target_gm_pct)}: the {pctr(policy.target_gm_pct)} target "
+            f"plus a {cushion * 100:g}-point cushion."
         )
     )
     rows = []
@@ -444,7 +564,7 @@ with tabs[0]:
                 "Total contract value": format_currency(cand.total_contract_value) if cand else "",
                 "Margin": pct1(cand.gross_margin_pct) if cand else "",
                 "Annual vs these terms": (f"{search.rise_pct(cand) * 100:+.1f}%" if cand else ""),
-                "Changes": " · ".join(cand.changes).replace("per unit", per) if cand else "",
+                "Changes": tokens(" · ".join(cand.changes)) if cand else "",
             }
         )
     st.html(T.table_and_cards(rows, ["Annual value", "Total contract value", "Margin", "Annual vs these terms", "Changes"]))
@@ -467,73 +587,51 @@ with tabs[0]:
             "margin": "no discount, pool or overage within the bounds reaches the margin bar at these list prices",
         }.get(search.reason_none, "no package clears every check")
         st.html(T.note(f"No compliant terms within the bounds: {reason}."))
-    if search.cheapest is not None and math.isfinite(search.analytic_min.get(12, math.inf)):
+    if search.cheapest is not None:
         st.html(
             T.note(
-                "At a fixed forecast, a lower discount and a higher overage rate are two ways to charge the same "
-                "revenue, so every mix that reaches the margin bar costs about the same. The search keeps the mix that "
-                f"lands closest to the lowest possible annual value ({format_currency(search.analytic_min[12])} at 12 "
-                "months) in whole-percent and 0.05x steps. That is why a row can cut the discount further than the "
-                "limit requires."
+                "Totals hold year-one usage and cost flat. Discount and overage trade off at a fixed forecast, so a row "
+                "can cut the discount further than the limit requires. Longer terms are often cheaper a year because "
+                "onboarding spreads over more months and the discount limit rises."
             )
         )
-    st.html(
-        T.note(
-            "Totals hold year-one usage and cost flat. The cheapest annual value often comes with the longest term, "
-            "because onboarding is spread over more months and the discount limit rises. A longer term also locks in "
-            "today’s price while serving cost and usage move, so compare the totals as well as the annual figure."
-        )
-    )
 
-    # ---------------------------------------------------------------- memo
-    st.markdown("#### Approval memo")
     memo = deal_memo(PRESET_LABELS[preset], terms, result, line, flip, search, levers, scen.unit_label)
-    fails = [CHECK_NAME.get(c.code, c.code).lower() for c in result.checks if c.status is not DealStatus.COMPLIANT]
-    if fails:
-        ask = f"**Ask:** {APPROVER_SHORT[result.status].lower()} sign-off on the terms as written."
-        why = f"**Fails:** {', '.join(fails[:-1]) + ' and ' + fails[-1] if len(fails) > 1 else fails[0]}."
-    else:
-        ask = "**Ask:** none. The AE can approve these terms."
-        why = "**Passes** all four checks."
-    best = search.cheapest
-    fix = (
-        f"**Cheapest compliant alternative:** {best.terms.contract_term_months} months at "
-        f"{format_currency(best.net_acv)} a year ({search.rise_pct(best) * 100:+.1f}% against these terms)."
-        if best is not None and fails
-        else ""
-    )
-    st.markdown("  \n".join(x for x in (ask, why, fix) if x))
-    st.html(T.note(discount_bridge(terms, pricing)))
     st.download_button(
-        "Download the full memo (.md)", memo_to_markdown(memo), file_name=f"deal_memo_{preset}.md", mime="text/markdown"
+        "Download the approval memo (.md)",
+        tokens(memo_to_markdown(memo)),
+        file_name=f"deal_memo_{preset}.md",
+        mime="text/markdown",
     )
     st.html(T.note(NEXT_STEP))
 
-if open_dialog:
+# --------------------------------------------------------------------------
+# Assumptions: every value set for the example, editable, with the verdict on top
+# --------------------------------------------------------------------------
 
-    @st.dialog("All assumptions", width="large", on_dismiss="rerun")
-    def assumptions_dialog() -> None:
-        for group in ("Price book", "Serving cost", "Policy", "Payback"):
-            fs = [f for f in FIELDS if f.where == "dialog" and f.group == group and f.applies(preset)]
-            if not fs:
-                continue
-            st.markdown(f"**{group}**" + (" (the CAC input is on the first screen)" if group == "Payback" else ""))
+with tabs[1]:
+    if tabs[1].open:
+        st.html(T.result_block(line.chip, line.tone, line.sentence, "", settings, "", settings_short))
+        st.html(
+            T.note(
+                "Each example deal sets these values. Change any of them and the verdict above updates. The first "
+                "screen keeps the terms a buyer and a deal desk negotiate and the usage forecast."
+            )
+        )
+        for group in dict.fromkeys(f.group for f in FIELDS if f.where == "tab" and f.applies(preset)):
+            st.markdown(f"##### {group}")
+            fs = [f for f in FIELDS if f.where == "tab" and f.group == group and f.applies(preset)]
             for i in range(0, len(fs), 3):
-                cols = st.columns(3)
-                for col, f in zip(cols, fs[i : i + 3]):
+                for col, f in zip(st.columns(3), fs[i : i + 3]):
                     render(f, dflt, col)
-        st.caption("Any change here shows on the first screen as another assumption changed.")
-        if st.button("Done", type="primary"):
-            st.rerun()
-
-    assumptions_dialog()
+        st.button("Reset these assumptions", on_click=on_reset_assumptions, key="reset_assumptions")
 
 # --------------------------------------------------------------------------
 # Method: rendered only when open
 # --------------------------------------------------------------------------
 
-with tabs[1]:
-    if tabs[1].open:
+with tabs[2]:
+    if tabs[2].open:
         rb = ROBUSTNESS_EVIDENCE
         st.markdown("#### How the numbers are built")
         st.markdown(
@@ -546,7 +644,7 @@ with tabs[1]:
             "unit cost ÷ (1 − support share − target).\n"
             "- **CAC payback.** Months of gross profit, following the customer through churn, seat expansion and usage "
             "growth, until the CAC is recovered.\n"
-            "- **Search.** For each term it tries the negotiable terms (discount, overage multiple and included pool) "
+            "- **Search.** For each term it tries the negotiable terms (discount, overage price and included pool) "
             "in quotable steps and keeps the cheapest package that passes every check. The step rules are in the "
             "README."
         )
@@ -602,7 +700,7 @@ with tabs[1]:
                 "applies it to seats and the platform fee only, so usage risk stays priced at the margin.\n"
                 if terms.discount_applies_to_overage
                 else "- The discount applies to seats and the platform fee only, so usage risk stays priced at the "
-                "margin. This is the default and can be changed in All assumptions.\n"
+                "margin. This is the default.\n"
             )
             + "- Approval is tested at forecast usage. Inside the included pool every deal looks healthy.\n"
             "- List prices and the platform fee are price-book decisions, so the search never moves them. A deal desk "
@@ -633,8 +731,7 @@ with tabs[1]:
 
 st.html(
     T.footer(
-        "All deals are synthetic. Seat price, platform fee, add-ons, serving cost and policy limits are assumptions and "
-        "can be changed in All assumptions.",
+        "",
         LINKS,
     )
 )

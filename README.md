@@ -40,11 +40,11 @@ comes from this model. [A short summary of the model](https://sebastianquadrat.c
 
 ## The app
 
-[![The app’s first screen: the verdict, the evidence line, four numbers and margin as usage grows](docs/app_first_screen.png)](https://inference-cost-pricing.streamlit.app/)
+[![The app’s first screen: the verdict, five deal controls, four numbers and margin as usage grows](docs/app_first_screen.png)](https://inference-cost-pricing.streamlit.app/)
 
-The first screen of the [interactive demo](https://inference-cost-pricing.streamlit.app/) at default settings. The demo
-runs the model on one synthetic deal at a time. The comparisons across many deals below run from the command line.
-Every number is synthetic. The demo may take a minute to wake if nobody has opened it recently.
+The first screen of the [interactive demo](https://inference-cost-pricing.streamlit.app/) at default settings, on
+synthetic data. The demo runs the model on one deal at a time. The comparisons across many deals below run from the
+command line. The demo may take a minute to wake if nobody has opened it recently.
 
 **What it aims to show.** A deal desk can approve an AI deal on discount alone and still lose margin as usage grows,
 because every token costs money to serve. The app makes that visible for one deal at a time and turns a failed check
@@ -52,16 +52,20 @@ into terms a buyer could sign.
 
 **How to read it.** The red-ruled block under the title is the verdict: which of the four checks fail and what the
 cheapest compliant terms cost. At default settings three of the four checks fail. The cheapest compliant terms cost
-about $366K a year, 6.5% above the terms as written. The line below it says what the evidence covers. The four numbers are the deal as
-written. The chart shows margin as usage grows from half to four times forecast, at the floor rate, at these terms
-and with no overage charge. Below it are the cheapest terms that pass at 12, 24 and 36 months, each with a Load
-button.
+about $366K a year, 6.5% above the terms as written. The controls on the left are what a buyer and a deal desk
+negotiate (term, discount, included tokens and the overage price in dollars per million tokens) plus forecast usage,
+each with a one-line explanation. The four numbers are the deal as written. The chart shows margin as usage grows
+from the included pool to four times forecast. Below it, **Where the money goes** walks from list price to gross
+profit. **Cheapest terms that pass** then gives the fix at 12, 24 and 36 months, each with a Load button.
 
-**Try this.** Load the 36-month terms and the verdict turns to Auto-approves. Switch to Vertical SaaS or API commit
-for a different deal shape. Lower the overage multiple and the margin line falls as usage grows.
+**Try this.** Raise the overage price to $9.50 and the margin and overage checks pass, leaving only the discount.
+Load the 36-month terms and the verdict turns to Auto-approves. Switch to Vertical SaaS or API commit for a different
+deal shape.
 
-Under the terms sit a three-line approval memo and the full memo as a download. The Method tab holds the
-formulas, the four checks, the approval matrix and where the model stops. Reset returns to the first load.
+The **Assumptions** tab holds every other value the example sets (seats, price book, serving cost, approval policy
+and the payback check), each explained and editable, with the verdict on top. Lower the margin target to 70% there
+and only the discount check still fails. The Method tab holds the formulas, the four checks, the approval matrix and
+where the model stops. The full approval memo downloads from the first screen. Reset returns to the first load.
 
 The analyses that used to sit in the app now live in the code and this README: margin heatmaps by
 discount and usage and by cache hit rate and overage rate (`model/sensitivity.py`), the packaging

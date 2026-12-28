@@ -243,7 +243,7 @@ def test_flip_line_is_true():
     _, _, levers, _, flip = _copy(CODING)
     assert not any(lv.clears for lv in levers)
     assert flip.startswith("Nearest flip: no single change clears all three failing checks.")
-    assert "1.90x list ($9.50 per unit)" in flip
+    assert "$9.50 per unit (1.90x list)" in flip
     over = next(lv for lv in levers if lv.lever == "overage")
     assert over.failing == ["DSC-01"]
     assert "22% discount over its 12-month limit of 20%" in flip
@@ -254,7 +254,7 @@ def test_flip_line_is_true():
     assert not any(lv.clears for lv in levers)
     need = overage_needed(API.deal, API.costs, API.policy, DEFAULT_CUSHION)
     assert need is not None and need > DEFAULT_OVERAGE_CAP
-    assert f"{need:.2f}x list, above the 2x cap" in flip
+    assert f"({need:.2f}x list), above the 2x cap" in flip
     assert "A 36-month term leaves it short" in flip
 
 
@@ -324,7 +324,7 @@ def test_rounding_drift_is_not_a_changed_assumption():
     assert not at.exception and "assumption changed" not in _html(at)
     at.session_state["v_ovp"] = 5.25
     at.run()
-    assert "1 other assumption changed" in _html(at)
+    assert "1 assumption changed" in _html(at)
 
 
 def test_app_runs_headless_on_every_preset_and_loads_terms():
@@ -335,19 +335,23 @@ def test_app_runs_headless_on_every_preset_and_loads_terms():
     first = _html(at)
     assert "Needs sign-off" in first
     text = _text(at)
-    # The question, the preset in words, the payback check beside its CAC input, and the discount bridge.
+    # The question, the preset in words, payback beside its CAC and the discount bridge.
     assert "can this AI deal be approved as written? If not, what is the cheapest fix?" in text
     assert "AI coding: a coding assistant sold per seat" in text
-    assert "payback 12.1 mo, limit 14" in first
+    assert "payback 12.1 mo on $250K CAC, limit 14" in first
     assert "takes $48,840 a year off $222,000 of seats and the platform fee at list" in text
     assert "the same as the deal, so the line is flat" in text
-    # The margin chart comes twice: end labels for wide screens, a key under it for phones (CSS shows one).
-    assert len(at.get("plotly_chart")) == 2 and "These terms: 71.3% at 4x" in first
+    # Every first-screen control carries its explanation. The fixed values point to the Assumptions tab.
+    assert "Off seats and the platform fee. Overage and add-ons are not discounted." in text
+    assert "Set for this example: 400 seats at $40 list" in text and "on the Assumptions tab" in text
+    # Margin chart twice (wide screens and phones, CSS shows one) plus the list-to-gross-profit waterfall.
+    assert len(at.get("plotly_chart")) == 3 and "These terms: 71.3% at 4x" in first
     assert "No overage: −19.1% at 4x" in first
-    # Memo summary on screen. Plain check names, never the internal codes.
-    assert "Fails:" in text and "gross margin, discount and overage rate" in text
+    assert "Where the money goes" in text and "Gross profit is 71.3% of net contract value" in text
+    # Synthetic is said once, in the header. Plain check names, never the internal codes.
+    assert text.lower().count("synthetic") == 1
     assert "GM-01" not in text and "OVG-01" not in text
-    assert "Synthetic deal." in text and "not whether the policy fits a real company" in text
+    assert "Overage $6.25 to $7.75 per M (1.25x to 1.55x list)" in text
     # Loading the 36-month terms passes every check.
     next(b for b in at.button if b.label == "Load the 36-month terms").click().run()
     assert not at.exception and "Auto-approves" in _html(at)
@@ -356,23 +360,69 @@ def test_app_runs_headless_on_every_preset_and_loads_terms():
     assert _html(at) == first
     at.segmented_control(key="p").set_value("Vertical SaaS").run()
     assert not at.exception and "Auto-approves" in _html(at)
+    assert "M tokens a month per seat" in _text(at) and "units a month" not in _text(at)
     at.segmented_control(key="p").set_value("API commit").run()
     assert not at.exception and "One of four checks fails" in _html(at)
+    assert "Off the platform commit." in _text(at) and "of the platform commit at list" in _text(at)
 
 
-def test_payback_check_follows_the_visible_cac_and_method_renders():
+def test_assumptions_tab_changes_the_verdict_and_resets():
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
-    at.number_input(key="cac").set_value(900_000.0).run()
+    at.session_state["tab"] = "Assumptions"
+    at.run()
     assert not at.exception
-    assert "payback" in _html(at) and "limit 14" in _html(at)
-    assert "Fails:" in _text(at) and "cac payback" in _text(at)
+    text = _text(at)
+    for heading in ("Deal size and usage", "Price book", "Serving cost", "Approval policy", "Payback check"):
+        assert heading in text
+    # CAC moved here. A higher CAC fails payback. The settings line counts the change.
+    at.number_input(key="tab_cac").set_value(900_000.0).run()
+    assert not at.exception
+    assert "All four checks fail" in _html(at) and "CAC payback is 28.8 months against 14 allowed" in _html(at)
+    assert "1 assumption changed" in _html(at)
+    # Lowering the margin target leaves only the discount check failing.
+    at.number_input(key="tab_tgm").set_value(70.0).run()
+    next(b for b in at.button if b.label == "Reset these assumptions").click().run()
+    at.number_input(key="tab_tgm").set_value(70.0).run()
+    assert "One of four checks fails: the 22% discount is over the 20% limit" in _html(at)
+    next(b for b in at.button if b.label == "Reset these assumptions").click().run()
+    assert "assumption changed" not in _html(at) and "Three of four checks fail" in _html(at)
+
+
+def test_overage_price_stays_inside_the_range_the_model_accepts():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
+    # A higher list rate raises the floor of the dollar control to 0.5x of it, without an error.
+    at.session_state["v_ovp"] = 20.0
+    at.run()
+    assert not at.exception and at.number_input(key="ovr").value == pytest.approx(10.0)
+    # A lower list rate pulls a stored price down to 3x of it.
+    at.number_input(key="ovr").set_value(12.0).run()
+    at.session_state["v_ovp"] = 1.0
+    at.run()
+    assert not at.exception and at.number_input(key="ovr").value == pytest.approx(3.0)
+
+
+def test_discount_explanation_follows_the_assumptions_tab():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
+    at.session_state["v_dov"] = True
+    at.run()
+    assert not at.exception and "Off seats and the platform fee. Add-ons are not discounted." in _text(at)
+
+
+def test_method_renders():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
     at.session_state["tab"] = "Method"
     at.run()
     text = _text(at)
     assert not at.exception and "How the numbers are built" in text and "Choices built in" in text
-    assert "Stainless" not in text
+    assert "Stainless" not in text and "Fixed for this example" not in text
 
 
 def test_robustness_on_random_deals_matches_quoted_figures():
