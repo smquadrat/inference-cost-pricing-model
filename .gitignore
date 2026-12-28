@@ -4,3 +4,5 @@ __pycache__/
 .pytest_cache/
 .DS_Store
 .env
+# Screenshot comparison output (scripts/check_screens.py)
+screens/

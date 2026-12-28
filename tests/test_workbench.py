@@ -188,8 +188,10 @@ def test_floor_identity_marginal_overage_earns_target():
 def test_result_line_numbers_match_the_model_for_the_coding_preset():
     r, sr, _, line, _ = _copy(CODING)
     e = r.economics
-    assert line.chip == "Needs sign-off"
-    assert line.sentence.startswith("Three of four checks fail")
+    # The badge names who signs. The sentence gives the conclusion: the first screen shows each check in its own row
+    # and the cheapest terms in their own box. The memo carries the reasons and the cheapest terms in the detail.
+    assert line.chip == "Deal desk sign-off"
+    assert line.sentence == "Three of four checks fail."
     for expected in (
         pct1(e.gross_margin_pct),
         pct0(CODING.deal.contract_discount_pct),
@@ -197,11 +199,11 @@ def test_result_line_numbers_match_the_model_for_the_coding_preset():
         f"${r.adjustments.overage_floor:.2f}",
         money(sr.cheapest.net_acv),
         pct1(sr.rise_pct(sr.cheapest)),
-        money(sr.cheapest.total_contract_value),
+        f"{sr.cheapest.term}-month term",
     ):
-        assert expected in line.sentence, expected
-    assert line.detail == f"Keeping 12 months needs about {money(sr.by_term[12].net_acv)} a year."
-    assert "payback" not in line.sentence  # PAY-01 passes, so it is not named
+        assert expected in line.detail, expected
+    assert line.detail.endswith(f"Keeping 12 months needs about {money(sr.by_term[12].net_acv)} a year.")
+    assert "payback" not in line.detail  # PAY-01 passes, so it is not named
 
 
 def test_result_line_names_only_failing_checks_and_counts_them():
@@ -209,12 +211,11 @@ def test_result_line_names_only_failing_checks_and_counts_them():
         r, _, _, line, _ = _copy(s)
         failing = [c.code for c in r.checks if c.status is not DealStatus.COMPLIANT]
         if not failing:
-            assert line.chip == "Auto-approves"
+            assert line.chip == "Rep can sign"
             continue
-        assert ("discount is over" in line.sentence) == ("DSC-01" in failing)
-        assert ("floor" in line.sentence.split(". With")[0]) == (
-            "OVG-01" in failing or r.economics.gross_margin_pct < s.policy.floor_gm_pct
-        )
+        reasons = line.detail.split(" The cheapest")[0]
+        assert ("discount is over" in reasons) == ("DSC-01" in failing)
+        assert ("floor" in reasons) == ("OVG-01" in failing or r.economics.gross_margin_pct < s.policy.floor_gm_pct)
 
 
 def test_edge_case_inside_the_cushion():
@@ -225,7 +226,8 @@ def test_edge_case_inside_the_cushion():
     assert 0.75 <= r.economics.gross_margin_pct < 0.755
     _, _, _, line, _ = _copy(CODING, terms=terms)
     assert line.tone == "edge"
-    assert "inside the 0.5-point margin cushion" in line.sentence
+    assert "Gross margin is only 0.1 points above the 75% target" in line.sentence
+    assert "send it to the deal desk" in line.sentence
 
 
 def test_payback_only_breach_is_named():
@@ -234,7 +236,8 @@ def test_payback_only_breach_is_named():
     r, _, _, line, _ = _copy(CODING, terms=terms, cohort=cohort)
     failing = [c.code for c in r.checks if c.status is not DealStatus.COMPLIANT]
     assert failing == ["PAY-01"]
-    assert line.sentence.startswith("One of four checks fails: CAC payback")
+    assert line.sentence.startswith("One of four checks fails.") and line.detail.startswith("CAC payback")
+    assert line.chip == "VP Finance sign-off"  # 26.9 months is past the 24-month VP Finance line
     assert "miss payback" in line.sentence and "exception" in line.sentence
 
 
@@ -242,7 +245,7 @@ def test_flip_line_is_true():
     # Coding: no single lever clears every check at the cushion.
     _, _, levers, _, flip = _copy(CODING)
     assert not any(lv.clears for lv in levers)
-    assert flip.startswith("Nearest flip: no single change clears all three failing checks.")
+    assert flip.startswith("What would change the result: no single change clears all three failing checks.")
     assert "$9.50 per unit (1.90x list)" in flip
     over = next(lv for lv in levers if lv.lever == "overage")
     assert over.failing == ["DSC-01"]
@@ -278,7 +281,7 @@ def test_memo_is_built_from_the_first_screen_objects():
         r, sr, lv, line, flip = _copy(s)
         memo = deal_memo(s.name, s.deal, r, line, flip, sr, lv, s.unit_label)
         assert line.full in memo and flip in memo
-        assert f"Status: {line.chip} -> {APPROVER_SHORT[r.status]}" in memo
+        assert f"Status: {line.chip}" in memo and line.chip == APPROVER_SHORT[r.status]
         assert "NRR" not in memo and "seat price to" not in memo
         assert "0.5-point cushion" in memo and "at most 2x list" in memo
         for term, cand in sr.by_term.items():
@@ -333,33 +336,39 @@ def test_app_runs_headless_on_every_preset_and_loads_terms():
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
     assert not at.exception
     first = _html(at)
-    assert "Needs sign-off" in first
+    assert "Deal desk sign-off" in first and "How a deal is approved" in first
     text = _text(at)
     # The question, the preset in words, payback beside its CAC and the discount bridge.
     assert "can this AI deal be approved as written? If not, what is the cheapest fix?" in text
     assert "AI coding: a coding assistant sold per seat" in text
-    assert "payback 12.1 mo on $250K CAC, limit 14" in first
+    # Each check in its own row, with this deal's value and its limit. The cheapest terms in their own box.
+    assert "12.1 months · limit 14 · <b>passes</b>" in first and "71.3% · target 75% · <b>fails</b>" in first
+    assert "Cheapest terms that pass" in first and "$366K" in first
     assert "takes $48,840 a year off $222,000 of seats and the platform fee at list" in text
-    assert "the same as the deal, so the line is flat" in text
+    assert "earns the same 71.3% as the deal, so margin stays level" in text
     # Every first-screen control carries its explanation. The fixed values point to the Assumptions tab.
     assert "Off seats and the platform fee. Overage and add-ons are not discounted." in text
     assert "Set for this example: 400 seats at $40 list" in text and "on the Assumptions tab" in text
     # Margin chart twice (wide screens and phones, CSS shows one) plus the list-to-gross-profit waterfall.
     assert len(at.get("plotly_chart")) == 3 and "These terms: 71.3% at 4x" in first
-    assert "No overage: −19.1% at 4x" in first
-    assert "Where the money goes" in text and "Gross profit is 71.3% of net contract value" in text
+    assert "Overage not charged: −19.1% at 4x" in first
+    assert "From list price to gross profit, a year" in text and "Each bar adds to or takes from the running total" in text
     # Synthetic is said once, in the header. Plain check names, never the internal codes.
     assert text.lower().count("synthetic") == 1
     assert "GM-01" not in text and "OVG-01" not in text
     assert "Overage $6.25 to $7.75 per M (1.25x to 1.55x list)" in text
     # Loading the 36-month terms passes every check.
     next(b for b in at.button if b.label == "Load the 36-month terms").click().run()
-    assert not at.exception and "Auto-approves" in _html(at)
+    assert not at.exception and "Rep can sign" in _html(at)
     # Reset returns to the first load exactly.
     next(b for b in at.button if b.label == "Reset").click().run()
     assert _html(at) == first
     at.segmented_control(key="p").set_value("Vertical SaaS").run()
-    assert not at.exception and "Auto-approves" in _html(at)
+    assert not at.exception and "Rep can sign" in _html(at)
+    # A deal that already passes still shows how low the price can go and pass, as the table below does.
+    assert "$364K" in _html(at) and "a year, 36-month term, −8.3% vs these terms" in _html(at)
+    assert "Lowest price that still passes" in _html(at) and "Cheapest terms that pass" not in _text(at)
+    assert "36 months, lowest price" in _html(at)
     assert "M tokens a month per seat" in _text(at) and "units a month" not in _text(at)
     at.segmented_control(key="p").set_value("API commit").run()
     assert not at.exception and "One of four checks fails" in _html(at)
@@ -377,15 +386,15 @@ def test_assumptions_tab_changes_the_verdict_and_resets():
     for heading in ("Deal size and usage", "Price book", "Serving cost", "Approval policy", "Payback check"):
         assert heading in text
     # CAC moved here. A higher CAC fails payback. The settings line counts the change.
-    at.number_input(key="tab_cac").set_value(900_000.0).run()
+    at.number_input(key="tab_cac").set_value(900.0).run()  # $K
     assert not at.exception
-    assert "All four checks fail" in _html(at) and "CAC payback is 28.8 months against 14 allowed" in _html(at)
+    assert "All four checks fail" in _html(at) and "28.8 months · limit 14 · <b>fails</b>" in _html(at)
     assert "1 assumption changed" in _html(at)
     # Lowering the margin target leaves only the discount check failing.
     at.number_input(key="tab_tgm").set_value(70.0).run()
     next(b for b in at.button if b.label == "Reset these assumptions").click().run()
     at.number_input(key="tab_tgm").set_value(70.0).run()
-    assert "One of four checks fails: the 22% discount is over the 20% limit" in _html(at)
+    assert "One of four checks fails." in _html(at) and "22% · limit 20% · <b>fails</b>" in _html(at)
     next(b for b in at.button if b.label == "Reset these assumptions").click().run()
     assert "assumption changed" not in _html(at) and "Three of four checks fail" in _html(at)
 

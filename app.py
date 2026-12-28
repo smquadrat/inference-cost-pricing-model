@@ -117,7 +117,7 @@ PRESET_BLURB = {
     "api": "API commit: a model provider sells a monthly spend commitment with a pooled token allowance and bills "
     "usage past the pool as overage. Serving cost is its own GPU cost.",
 }
-CHECK_NAME = {"GM-01": "Gross margin", "DSC-01": "Discount", "PAY-01": "CAC payback", "OVG-01": "Overage rate"}
+CHECK_NAME = {"GM-01": "Gross margin", "DSC-01": "Discount", "PAY-01": "CAC payback", "OVG-01": "Overage price"}
 NEXT_STEP = (
     "With real deals, I would first replace forecast usage with tenant-level token telemetry, then test the discount "
     "limit against win and loss by discount band."
@@ -276,11 +276,9 @@ with tabs[0]:
             if not fs:
                 continue
             st.html(T.group_label(group, tag))
-            for i in range(0, len(fs), 2):
-                cols = st.columns(2)
-                for col, f in zip(cols, fs[i : i + 2]):
-                    bf, bd = bench_field(f, scen, dflt)
-                    values[f.key] = render(bf, bd, col)
+            for f in fs:
+                bf, bd = bench_field(f, scen, dflt)
+                values[f.key] = render(bf, bd)
         fixed_slot = st.empty()
         st.button("Reset", on_click=on_reset, width="stretch")
 
@@ -337,15 +335,9 @@ with tabs[0]:
     failing = {c.code for c in result.checks if c.status is not DealStatus.COMPLIANT}
 
     changed = [f for f in FIELDS if f.where == "tab" and f.key in dflt and differs(values.get(f.key), dflt[f.key])]
-    settings = (
-        f"Policy: {pctr(policy.target_gm_pct)} margin target, {cushion * 100:g}-pt cushion for fixes · "
-        f"{pctr(limit)} discount limit at {terms.contract_term_months} months · payback within "
-        f"{policy.max_payback_months:g} months · overage cap {cap:g}x"
-        + (f" · {len(changed)} assumption{'s' if len(changed) > 1 else ''} changed" if changed else "")
-    )
-    settings_short = f"{pctr(policy.target_gm_pct)} target · {pctr(limit)} limit at {terms.contract_term_months} mo" + (
-        f" · {len(changed)} changed" if changed else ""
-    )
+    # The rule is spelled out above the verdict, so the label line only says when the example has been changed.
+    settings = f"{len(changed)} assumption{'s' if len(changed) > 1 else ''} changed" if changed else ""
+    settings_short = settings
 
     pool = terms.total_included_units
     per_seat = f"{terms.actual_monthly_units / terms.committed_seats:,.1f}M per seat, " if terms.committed_seats else ""
@@ -355,25 +347,68 @@ with tabs[0]:
         T.derived(
             f"Overage {format_currency(terms.net_overage_rate, 2)} per M ({terms.overage_multiplier:.2f}x the "
             f"{format_currency(terms.overage_unit_price, 2)} list rate{after_discount}). "
-            f"Forecast {per_seat}{pool_x}. Blended unit cost {format_currency(costs.blended_cost_per_unit, 2)} per M "
-            "after caching and routing."
+            f"Forecast {per_seat}{pool_x}. Serving cost {format_currency(costs.blended_cost_per_unit, 2)} per million "
+            "tokens, after cheaper cached and small-model tokens."
         )
     )
 
+    # The rule behind the verdict, in the numbers this deal uses, so the verdict never needs the Method tab.
+    def _lim(months: int, kind: str) -> str:
+        f_ = policy.standard_discount_limit if kind == "rep" else policy.exception_discount_limit
+        return pctr(f_(months))
+
+    how_desk, how_phone = T.how_block(
+        "How a deal is approved",
+        [
+            f"Four checks: gross margin of at least {pctr(policy.target_gm_pct)}, a discount within the rep’s limit "
+            f"({_lim(12, 'rep')} for 12 months, {_lim(24, 'rep')} for 24, {_lim(36, 'rep')} for 36), customer acquisition "
+            f"cost (CAC) payback within {policy.max_payback_months:g} months and overage at or above its floor, the price "
+            f"at which each extra million tokens still earns {pctr(policy.target_gm_pct)} gross margin after serving and "
+            "support costs.",
+            "<b>All four pass:</b> the rep can sign. <b>Any check fails:</b> the deal desk signs off. "
+            f"<b>Margin under {pctr(policy.floor_gm_pct)}, a discount over the exception limit ({_lim(12, 'exc')} for "
+            f"12 months, {_lim(24, 'exc')} for 24, {_lim(36, 'exc')} for 36) or payback over "
+            f"{policy.blocked_payback_months:g} months:</b> VP Finance signs off.",
+        ],
+    )
+    payback_txt = "not recovered" if math.isinf(payback) else f"{payback:.1f} months"
+    if terms.overage_units > 0:
+        ovg_check = f"{format_currency(terms.net_overage_rate, 2)} · floor {format_currency(floor_rate, 2)}"
+    else:
+        ovg_check = "inside the included pool"
+    check_vals = {
+        "GM-01": ("Gross margin", f"{pct1(econ.gross_margin_pct)} · target {pctr(policy.target_gm_pct)}"),
+        "DSC-01": ("Discount", f"{pct0(terms.contract_discount_pct)} · limit {pctr(limit)}"),
+        "PAY-01": ("CAC payback", f"{payback_txt} · limit {policy.max_payback_months:g}"),
+        "OVG-01": ("Overage price", ovg_check),
+    }
+    checks_html = T.check_row(
+        [(*check_vals[c.code], c.status is DealStatus.COMPLIANT) for c in result.checks if c.code in check_vals]
+    )
     with result_area:
+        st.html(how_desk)
         st.html(T.result_block(line.chip, line.tone, line.sentence, flip, settings, "", settings_short))
+        st.html(how_phone)
+        st.html(checks_html)
 
     with right:
-        if terms.overage_units > 0:
-            ovg_kpi = (
-                "Overage rate vs floor",
-                format_currency(terms.net_overage_rate, 2),
-                f"floor {format_currency(floor_rate, 2)}",
-                "OVG-01" in failing,
-            )
+        # The checks and the approver sit above, so the boxes carry the money: what the deal brings in, what it keeps
+        # and the cheapest terms that would pass.
+        best = search.cheapest
+        # A deal that passes shows how far its price could fall and still pass. A failing deal shows its cheapest fix.
+        fix_label = "Cheapest terms that pass" if failing else "Lowest price that still passes"
+        if best is None and not failing:
+            cheapest_kpi = (fix_label, "As written", "every check passes", False)
+        elif best is None:
+            cheapest_kpi = (fix_label, "None found", "see the reason above", True)
         else:
-            ovg_kpi = ("Overage rate vs floor", "No overage", "forecast sits inside the pool", False)
-        payback_txt = "not recovered" if math.isinf(payback) else f"{payback:.1f} months"
+            rise = search.rise_pct(best)
+            cheapest_kpi = (
+                fix_label,
+                money(best.net_acv),
+                f"a year, {best.term}-month term, {'+' if rise >= 0 else '−'}{abs(rise) * 100:.1f}% vs these terms",
+                False,
+            )
         st.html(
             T.kpi_grid(
                 [
@@ -384,19 +419,12 @@ with tabs[0]:
                         False,
                     ),
                     (
-                        "Gross margin",
-                        pct1(econ.gross_margin_pct),
-                        f"target {pctr(policy.target_gm_pct)}, floor {pctr(policy.floor_gm_pct)}",
-                        "GM-01" in failing,
+                        "Gross profit a year",
+                        money(econ.gross_profit),
+                        "after serving, support and onboarding",
+                        False,  # the check row above already marks the margin
                     ),
-                    ovg_kpi,
-                    (
-                        "Approval route",
-                        APPROVER_SHORT[result.status],
-                        f"payback {payback_txt.replace(' months', ' mo')} on {money(cohort.cac)} CAC, "
-                        f"limit {policy.max_payback_months:g}",
-                        "PAY-01" in failing,
-                    ),
+                    cheapest_kpi,
                 ]
             )
         )
@@ -411,7 +439,7 @@ with tabs[0]:
             if no_overage_charged
             else [
                 ("With Overage Pricing", "these terms", T.INK, "solid"),
-                ("Seat Only (No Overage)", "no overage", T.RED, "solid"),
+                ("Seat Only (No Overage)", "overage not charged", T.RED, "solid"),
             ]
         )
         # When overage is priced below its floor, show the same deal with overage at the floor: the fix the floor implies.
@@ -432,8 +460,12 @@ with tabs[0]:
             rate = terms.net_overage_rate
             inc = (rate * (1 - costs.support_and_se_pct_of_acv) - unit_cost) / rate
             flat = pct1(inc) == pct1(econ.gross_margin_pct)
-            inside = f"Each extra million tokens earns {pct1(inc)} at {format_currency(rate, 2)}" + (
-                ", the same as the deal, so the line is flat." if flat else ", so margin moves toward it."
+            inside = (
+                f"At {format_currency(rate, 2)} each extra million tokens earns the same {pct1(inc)} as the deal, so "
+                "margin stays level as usage grows."
+                if flat
+                else f"At {format_currency(rate, 2)} each extra million tokens earns {pct1(inc)}, so margin moves toward "
+                "it as usage grows."
             )
         st.html(T.chart_title("Gross margin as usage grows", inside))
 
@@ -453,31 +485,37 @@ with tabs[0]:
                         hovertemplate=name + "<br>%{x:.2f}x forecast<br>%{y:.1f}%<extra></extra>",
                     )
                 )
-            # Direct labels at the right end, spread so lines that finish close together never collide.
-            ends = sorted(((curve[s_].iloc[-1] * 100, n_, c_) for s_, n_, c_, _ in plotted), key=lambda t: t[0])
+            # Direct labels at the right end, highest first. A label only ever moves down from its line, so a line below
+            # the target is never labelled above it, and labels that finish close together stay apart.
+            ends = sorted(((curve[s_].iloc[-1] * 100, n_, c_) for s_, n_, c_, _ in plotted), key=lambda t: -t[0])
             lo_y = min(float((curve[s_] * 100).min()) for s_, _, _, _ in plotted)
             hi_y = max(float((curve[s_] * 100).max()) for s_, _, _, _ in plotted)
-            y_lo, y_hi = min(0.0, lo_y - 8), max(policy.target_gm_pct * 100 + 12, hi_y + 8)
-            gap = (y_hi - y_lo) * 0.1
-            last = -1e9
+            target = policy.target_gm_pct * 100
+            y_lo = 25 * math.floor((min(0.0, lo_y) - 6) / 25)
+            y_hi = 25 * math.ceil((max(target, hi_y) + 6) / 25)
+            gap = (y_hi - y_lo) * 0.085
+            last = 1e9
             for yv, name, color in [] if phone else ends:
-                ypos = max(yv, last + gap)
+                ypos = min(yv, last - gap)
                 fig.add_annotation(
                     x=4, y=ypos, text=f" {yv:.1f}% {name}", showarrow=False, xanchor="left", font=dict(color=color, size=12)
                 )
                 last = ypos
-            fig.add_hline(
-                y=policy.target_gm_pct * 100,
+            # The target is named on the axis, so its label can never sit on a line.
+            # Drawn only across the data, so it never runs through the end labels.
+            fig.add_shape(
+                type="line",
+                x0=float(curve["Usage Multiplier"].iloc[0]),
+                x1=4,
+                y0=target,
+                y1=target,
                 line=dict(color=T.MUTED, width=1.2, dash="dash"),
-                annotation_text=f"{pctr(policy.target_gm_pct)} target",
-                # Below the line when the curves start at or above the target, so the label never sits on a line.
-                annotation_position=(
-                    "bottom left"
-                    if max(float(curve[s_].iloc[0] * 100) for s_, _, _, _ in plotted) >= policy.target_gm_pct * 100 - 3
-                    else "top left"
-                ),
-                annotation_font=dict(color=T.MUTED, size=12),
             )
+            ticks: list[float] = [float(t_) for t_ in range(int(y_lo), int(y_hi) + 1, 25) if abs(t_ - target) >= 6]
+            ticks = sorted([*ticks, target])
+            tick_text = [
+                (f"{pctr(policy.target_gm_pct)} target" if t_ == target else f"{t_:.0f}%").replace("-", "−") for t_ in ticks
+            ]
             if pool and terms.actual_monthly_units and pool / terms.actual_monthly_units < 4:
                 fig.add_vline(x=pool / terms.actual_monthly_units, line=dict(color=T.LIGHT, width=1, dash="dot"))
             if pool and terms.actual_monthly_units and pool / terms.actual_monthly_units < 4 and not phone:
@@ -491,12 +529,14 @@ with tabs[0]:
                     xanchor="left",
                     yanchor="bottom",
                 )
-            T.base_layout(fig, height=205, showlegend=False)
-            fig.update_layout(margin=dict(l=10, r=14 if phone else 118, t=10, b=10))
+            T.base_layout(fig, height=260, showlegend=False)
+            fig.update_layout(margin=dict(l=10, r=14 if phone else 150, t=10, b=10))
             fig.update_xaxes(
-                title=None, ticksuffix="x forecast", tickvals=[0.5, 1, 2, 3, 4], ticktext=["0.5x", "1x", "2x", "3x", "4x"]
+                title=T.axis_title("Usage, multiple of forecast"),
+                tickvals=[0.5, 1, 2, 3, 4],
+                ticktext=["0.5x", "1x", "2x", "3x", "4x"],
             )
-            fig.update_yaxes(title=None, ticksuffix="%", range=[y_lo, y_hi])
+            fig.update_yaxes(title=T.axis_title("Gross margin"), range=[y_lo, y_hi], tickvals=ticks, ticktext=tick_text)
             return fig
 
         ends_text = [
@@ -522,68 +562,74 @@ with tabs[0]:
         with st.expander("Show as table"):
             st.dataframe(pd.DataFrame(columns), hide_index=True, width="stretch")
 
-    # ---------------------------------------------------------------- where the money goes
-    st.html('<div class="wb-hr"></div>')
-    st.markdown("#### Where the money goes")
-    # Waterfall from list price to gross profit: where the contract value goes, a year.
-    flow = [
-        ("List price", pricing.list_acv, "absolute"),
-        ("Discount", -pricing.discount_annual, "relative"),
-        ("Net contract value", pricing.net_acv, "total"),
-        ("Inference", -econ.inference_cogs, "relative"),
-        ("Infrastructure", -econ.infra_cogs, "relative"),
-        ("Support and SE", -econ.support_se_cogs, "relative"),
-        ("Onboarding", -econ.onboarding_amortized, "relative"),
-        ("Gross profit", econ.gross_profit, "total"),
-    ]
-    flow = [x for x in flow if x[2] != "relative" or abs(x[1]) >= 0.5]
-    st.html(
-        T.chart_title(
-            "From list price to gross profit, a year",
-            f"Gross profit is {pct1(econ.gross_margin_pct)} of net contract value, against a "
-            f"{pctr(policy.target_gm_pct)} target. Onboarding is spread over the {terms.contract_term_months}-month term.",
+    # ---------------------------------------------------------------- where the money goes, beside the inputs
+    with right:
+        st.html('<div class="wb-hr"></div>')
+        # Waterfall from list price to gross profit: where the contract value goes, a year.
+        flow = [
+            ("List price", pricing.list_acv, "absolute"),
+            ("Discount", -pricing.discount_annual, "relative"),
+            ("Net contract value", pricing.net_acv, "total"),
+            ("Inference", -econ.inference_cogs, "relative"),
+            ("Infrastructure", -econ.infra_cogs, "relative"),
+            ("Support and SE", -econ.support_se_cogs, "relative"),
+            ("Onboarding", -econ.onboarding_amortized, "relative"),
+            ("Gross profit", econ.gross_profit, "total"),
+        ]
+        flow = [x for x in flow if x[2] != "relative" or abs(x[1]) >= 0.5]
+        st.html(
+            T.chart_title(
+                "From list price to gross profit, a year",
+                "Each bar adds to or takes from the running total. Onboarding is spread over the "
+                f"{terms.contract_term_months}-month term.",
+            )
         )
-    )
-    wf = go.Figure(
-        go.Waterfall(
-            orientation="h",
-            y=[x[0] for x in flow],
-            x=[x[1] for x in flow],
-            measure=[x[2] for x in flow],
-            text=[("−" if x[1] < 0 else "") + money(abs(x[1])) for x in flow],
-            textposition="outside",
-            textfont=dict(color=T.INK),
-            connector=dict(line=dict(color=T.RULE, width=1)),
-            increasing=dict(marker=dict(color=T.GREY)),
-            decreasing=dict(marker=dict(color=T.LIGHT)),
-            totals=dict(marker=dict(color=T.INK)),
-            cliponaxis=False,
-            hovertemplate="%{y}: %{x:$,.0f}<extra></extra>",
+        wf = go.Figure(
+            go.Waterfall(
+                orientation="h",
+                y=[x[0] for x in flow],
+                x=[x[1] for x in flow],
+                measure=[x[2] for x in flow],
+                text=T.waterfall_labels([x[1] for x in flow], [x[2] for x in flow]),
+                textposition="outside",
+                textfont=dict(color=T.INK),
+                connector=dict(line=dict(color=T.RULE, width=1)),
+                increasing=dict(marker=dict(color=T.GREY)),
+                decreasing=dict(marker=dict(color=T.LIGHT)),
+                totals=dict(marker=dict(color=T.INK)),
+                cliponaxis=False,
+                hovertemplate="%{y}: %{x:$,.0f}<extra></extra>",
+            )
         )
-    )
-    T.base_layout(wf, height=300, showlegend=False)
-    wf.update_layout(margin=dict(l=10, r=10, t=10, b=10))
-    wf.update_yaxes(autorange="reversed", showgrid=False)
-    levels = [0.0]
-    for _, amount, kind in flow:
-        levels.append(amount if kind != "relative" else levels[-1] + amount)
-    # Room for the value labels outside the bars on both ends, sized to the whole range so a phone never clips them.
-    low, high = min(0.0, min(levels)), max(levels)
-    pad = (high - low) * 0.3
-    x_lo = low - pad if low < 0 else 0.0
-    x_top = high + pad
-    span = x_top - x_lo  # the whole axis, so a deep loss still gets four or five ticks
-    x_step = 10 ** math.floor(math.log10(span / 2)) if span > 0 else 1
-    while span / x_step > 4:
-        x_step *= 2
-    x_ticks = [i * x_step for i in range(math.floor(x_lo / x_step), int(x_top // x_step) + 1)]
-    wf.update_xaxes(range=[x_lo, x_top], tickvals=x_ticks, ticktext=[money(t_).replace("-", "−") for t_ in x_ticks], tickangle=0)
-    st.plotly_chart(wf, config=T.PLOT_CONFIG, width="stretch")
-    st.html(T.note(discount_bridge(terms, pricing)))
+        T.base_layout(wf, height=300, showlegend=False)
+        wf.update_layout(margin=dict(l=10, r=10, t=10, b=10))
+        wf.update_yaxes(autorange="reversed", showgrid=False)
+        levels = [0.0]
+        for _, amount, kind in flow:
+            levels.append(amount if kind != "relative" else levels[-1] + amount)
+        # Room for the value labels outside the bars on both ends, sized to the whole range so a phone never clips them.
+        low, high = min(0.0, min(levels)), max(levels)
+        pad = (high - low) * 0.3
+        x_lo = low - pad if low < 0 else 0.0
+        x_top = high + pad
+        span = x_top - x_lo  # the whole axis, so a deep loss still gets four or five ticks
+        x_step = 10 ** math.floor(math.log10(span / 2)) if span > 0 else 1
+        while span / x_step > 4:
+            x_step *= 2
+        x_ticks = [i * x_step for i in range(math.floor(x_lo / x_step), int(x_top // x_step) + 1)]
+        wf.update_xaxes(
+            range=[x_lo, x_top],
+            tickvals=x_ticks,
+            ticktext=[money(t_).replace("-", "−") for t_ in x_ticks],
+            tickangle=0,
+            title=T.axis_title("Dollars a year"),
+        )
+        st.plotly_chart(wf, config=T.PLOT_CONFIG, width="stretch")
+        st.html(T.note(discount_bridge(terms, pricing)))
 
     # ---------------------------------------------------------------- the fix
     st.html('<div class="wb-hr"></div>')
-    st.markdown("#### Cheapest terms that pass")
+    st.markdown("#### Cheapest terms that pass" if failing else "#### Lowest price that still passes")
     st.html(
         T.note(
             f"List prices stay fixed. The search changes only term, discount, overage price (up to {cap:g}x list) and "
@@ -592,19 +638,20 @@ with tabs[0]:
         )
     )
     rows = []
+    marker = ", cheapest" if failing else ", lowest price"
     for term_m in (12, 24, 36):
         cand = search.by_term[term_m]
         rows.append(
             {
-                "Term": f"{term_m} months",
+                "Term": f"{term_m} months" + (marker if cand is not None and cand is search.cheapest else ""),
                 "Annual value": format_currency(cand.net_acv) if cand else "None found",
                 "Total contract value": format_currency(cand.total_contract_value) if cand else "",
                 "Margin": pct1(cand.gross_margin_pct) if cand else "",
-                "Annual vs these terms": (f"{search.rise_pct(cand) * 100:+.1f}%" if cand else ""),
+                "Change in annual price": (f"{search.rise_pct(cand) * 100:+.1f}%".replace("-", "−") if cand else ""),
                 "Changes": tokens(" · ".join(cand.changes)) if cand else "",
             }
         )
-    st.html(T.table_and_cards(rows, ["Annual value", "Total contract value", "Margin", "Annual vs these terms", "Changes"]))
+    st.html(T.table_and_cards(rows, ["Annual value", "Total contract value", "Margin", "Change in annual price", "Changes"]))
     btns = st.columns(3)
     for col, term_m in zip(btns, (12, 24, 36)):
         cand = search.by_term[term_m]
@@ -672,7 +719,7 @@ with tabs[2]:
         )
         st.markdown("#### The four checks")
         rule_for = {
-            "GM-01": f"At least {pctr(policy.target_gm_pct)}. Below {pctr(policy.floor_gm_pct)} needs finance.",
+            "GM-01": f"At least {pctr(policy.target_gm_pct)}. Below {pctr(policy.floor_gm_pct)}, VP Finance signs off.",
             "DSC-01": f"Within {pctr(limit)} for a {terms.contract_term_months}-month term.",
             "PAY-01": f"Within {policy.max_payback_months:g} months.",
             "OVG-01": "At or above the overage floor.",
@@ -683,7 +730,11 @@ with tabs[2]:
                     "Check": [CHECK_NAME.get(c.code, c.code) for c in result.checks],
                     "Rule": [rule_for.get(c.code, "") for c in result.checks],
                     "This deal": [
-                        {DealStatus.COMPLIANT: "Passes", DealStatus.REVIEW: "Review", DealStatus.BLOCKED: "Blocked"}[c.status]
+                        {
+                            DealStatus.COMPLIANT: "Passes",
+                            DealStatus.REVIEW: "Fails: deal desk signs off",
+                            DealStatus.BLOCKED: "Fails: VP Finance signs off",
+                        }[c.status]
                         for c in result.checks
                     ],
                 }

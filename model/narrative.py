@@ -27,12 +27,13 @@ CHECK_NAMES = {
     "PAY-01": "CAC payback",
     "OVG-01": "the overage floor",
 }
+FLIP = "What would change the result:"
 COUNT_WORDS = {1: "One", 2: "Two", 3: "Three", 4: "All four"}
 # Short approver labels, shared by the first screen, the approval matrix and the memo.
 APPROVER_SHORT = {
-    DealStatus.COMPLIANT: "AE self-approves",
-    DealStatus.REVIEW: "Deal desk",
-    DealStatus.BLOCKED: "VP Finance",
+    DealStatus.COMPLIANT: "Rep can sign",
+    DealStatus.REVIEW: "Deal desk sign-off",
+    DealStatus.BLOCKED: "VP Finance sign-off",
 }
 
 
@@ -116,38 +117,38 @@ def result_line(
     """The first-screen sentence for the current inputs."""
     e = result.economics
     gm = e.gross_margin_pct
-    cushion_pts = search.cushion * 100
     failing = failing_codes(result)
 
     if not failing:
         headroom = gm - policy.target_gm_pct
         if gm < search.target_gm_pct:
             return ResultLine(
-                chip="Auto-approves",
+                chip=APPROVER_SHORT[DealStatus.COMPLIANT],
                 tone="edge",
                 sentence=(
-                    f"Every check passes, but gross margin is {pct1(gm)}, only {headroom * 100:.1f} points above the "
-                    f"{pctr(policy.target_gm_pct)} target and inside the {cushion_pts:g}-point margin cushion, so a small cost "
-                    "change would send it to review."
+                    f"Every check passes, so the rep can sign. Gross margin is only {headroom * 100:.1f} points above the "
+                    f"{pctr(policy.target_gm_pct)} target, so a small rise in serving cost would send it to the deal desk."
                 ),
             )
         return ResultLine(
-            chip="Auto-approves",
+            chip=APPROVER_SHORT[DealStatus.COMPLIANT],
             tone="ok",
             sentence=(
-                f"Every check passes. Gross margin is {pct1(gm)}, {headroom * 100:.1f} points above the "
-                f"{pctr(policy.target_gm_pct)} target and the discount is within the rep’s authority."
+                f"Every check passes, so the rep can sign this deal as written. Gross margin is {headroom * 100:.1f} "
+                f"points above the {pctr(policy.target_gm_pct)} target."
             ),
         )
 
-    chip = "Blocked" if result.status is DealStatus.BLOCKED else "Needs sign-off"
+    chip = APPROVER_SHORT[result.status]
     n = len(failing)
     if n == 4:
         lead = "All four checks fail"
     else:
         lead = f"{COUNT_WORDS[n]} of four checks fail" if n > 1 else "One of four checks fails"
     phrases = [_check_phrase(code, terms, result, policy) for code in failing]
-    sentence = f"{lead}: {join_and(phrases)}."
+    # The first screen shows each check in its own row, so the sentence gives the conclusion. The memo keeps the reasons.
+    sentence = f"{lead}."
+    reasons = _cap(join_and(phrases)) + "."
 
     best = search.cheapest
     if best is None:
@@ -170,18 +171,18 @@ def result_line(
                 f" No package within the discount limits and a {cap:g}x overage cap reaches target margin at these "
                 "list prices, so the deal needs an exception or a price book change."
             )
-        return ResultLine(chip=chip, tone="breach", sentence=sentence)
+        return ResultLine(chip=chip, tone="breach", sentence=sentence, detail=reasons)
 
     rise = search.rise_pct(best)
     direction = "above" if rise >= 0 else "below"
-    sentence += (
-        f" Allowing a {cushion_pts:g}-point margin cushion, the cheapest compliant terms cost about {money(best.net_acv)} a year "
-        f"({money(best.total_contract_value)} over {best.term} months), {pct1(abs(rise))} {direction} these terms."
+    # The first screen shows the cheapest terms in their own box and table. The memo carries them in the detail.
+    detail = (
+        f"{reasons} The cheapest terms that pass every check would bring in about {money(best.net_acv)} a year on a "
+        f"{best.term}-month term, {pct1(abs(rise))} {direction} these terms."
     )
-    detail = ""
     same = search.by_term.get(terms.contract_term_months)
     if best.term != terms.contract_term_months and same is not None:
-        detail = f"Keeping {terms.contract_term_months} months needs about {money(same.net_acv)} a year"
+        detail += f" Keeping {terms.contract_term_months} months needs about {money(same.net_acv)} a year"
         detail += f" ({money(same.total_contract_value)} in total)." if same.term != 12 else "."
     return ResultLine(chip=chip, tone="breach", sentence=sentence, detail=detail)
 
@@ -206,23 +207,23 @@ def flip_line(
         # A compliant deal flips when a whole-percent discount rise first fails any check.
         flip = discount_flip(terms, costs, policy, cohort)
         if flip is None:
-            return "Nearest flip: no discount within 0% to 100% moves this deal out of policy."
+            return f"{FLIP} no discount within 0% to 100% moves this deal past the rep."
         room, codes = flip
         if room <= int(round(terms.contract_discount_pct * 100)):
-            return f"Nearest flip: any discount above {room}% sends this deal to sign-off: {_flip_reasons(codes, terms, policy)}."
+            return f"{FLIP} any discount above {room}% takes this deal past the rep: {_flip_reasons(codes, terms, policy)}."
         return (
-            f"Nearest flip: the discount can rise from {pct0(terms.contract_discount_pct)} to {room}% before the deal "
-            f"needs sign-off. At {room + 1}%, {_flip_reasons(codes, terms, policy)}."
+            f"{FLIP} the discount can rise from {pct0(terms.contract_discount_pct)} to {room}% before the rep can no "
+            f"longer sign. At {room + 1}%, {_flip_reasons(codes, terms, policy)}."
         )
 
     clearing = [lv for lv in levers if lv.clears]
     if clearing:
-        return f"Nearest flip: {clearing[0].description} alone would auto-approve this deal."
+        return f"{FLIP} {clearing[0].description} alone would let the rep sign this deal."
     n = len(failing)
     count = {2: "both", 3: "all three", 4: "all four"}.get(n, "the")
     names = join_and([CHECK_NAMES[c] for c in failing])
     target = f"{count} failing checks" if n > 1 else names
-    text = f"Nearest flip: no single change clears {target}."
+    text = f"{FLIP} no single change clears {target}."
     best = min(levers, key=lambda lv: len(lv.failing)) if levers else None
     fixed = [CHECK_NAMES[c] for c in failing if best is not None and c not in best.failing]
     if best is not None and fixed:
@@ -319,7 +320,7 @@ def deal_memo(
     payback = result.cac_payback_months
     lines = [
         f"DEAL DESK APPROVAL MEMO: {deal_name} (synthetic deal)",
-        f"Status: {line.chip} -> {APPROVER_SHORT[result.status]}",
+        f"Status: {line.chip}",
         f"  {line.full}",
         f"  {flip}",
         "",

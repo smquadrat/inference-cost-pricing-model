@@ -2,10 +2,19 @@
 
 ![Build progression](docs/diagrams/build_progression.png)
 
+## v4.3.0: The rule up front and a badge that names who signs
+
+- A short block under the title defines the four checks and who signs off, before the result. On a phone it folds under the result.
+- The badge names the approver: Rep can sign, Deal desk sign-off or VP Finance sign-off. A row under the result shows each check with its value, its limit and whether it passes.
+- The three boxes show net contract value, gross profit and the cheapest terms that pass. On a deal that already passes, that box reads Lowest price that still passes. The waterfall from list price to gross profit sits beside the inputs.
+- Every chart has a titled value axis. The margin chart has ticks every 25 points, a labeled 75% target and end labels that never overlap.
+- Platform commit, onboarding and CAC are entered in $K. Steps are whole numbers for percentages.
+- A limit test drives every input to both ends of its range on all three examples. A browser smoke test and a screenshot comparison script run before release.
+
 ## v4.2.1: Reset works and inputs that cannot be priced get a plain message
 
 - Reset and Reset these assumptions now restore every input on screen. Before, they reran the app but the inputs kept their edits.
-- Inputs that cannot be priced together get one plain sentence where the result goes, naming the inputs by their labels. The inputs and the Assumptions tab stay on screen so the change can be undone. Before, the app showed an error with internal field names or a traceback, and the Assumptions tab went blank.
+- Inputs that cannot be priced together get one plain sentence where the result goes, naming the inputs by their labels. The inputs and the Assumptions tab stay on screen so the change can be undone. Before, the app showed an error with internal field names or a traceback. The Assumptions tab went blank too.
 - Support share plus the margin target reaching 100% no longer crashes the overage search. The payback limit stops at the 24-month VP Finance line.
 
 ## v4.2.0: Explained controls and an Assumptions tab

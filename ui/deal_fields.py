@@ -40,15 +40,15 @@ FIELDS: list[Field] = [
     ),
     Field(
         "commit",
-        "Platform commit, $ a month",
+        "Platform commit, $K a month",
         "float",
         "Deal terms",
         "bench",
         0,
-        10_000_000,
-        5_000,
+        10_000,
+        5,
         "%.0f",
-        "The monthly spend the buyer commits to. The discount applies to it.",
+        "Monthly spend the buyer commits to, in thousands. The discount applies to it.",
         presets=POOLED,
     ),
     Field(
@@ -143,8 +143,8 @@ FIELDS: list[Field] = [
         "tab",
         0,
         90,
-        5,
-        help="Share of input tokens read from the prompt cache, billed at the cache-read discount.",
+        1,
+        help="Share of input tokens served from the prompt cache, at the cached-token discount.",
     ),
     Field(
         "route",
@@ -154,7 +154,7 @@ FIELDS: list[Field] = [
         "tab",
         0,
         95,
-        5,
+        1,
         help="Share of usage sent to the cheaper small model.",
     ),
     Field(
@@ -225,7 +225,7 @@ FIELDS: list[Field] = [
         100,
         0.05,
         "%.2f",
-        help="Serving cost per million input tokens on the main model. The README lists the prices behind each example.",
+        help="Serving cost per million input tokens on the main model. Sources are in the README.",
     ),
     Field(
         "outc",
@@ -258,8 +258,8 @@ FIELDS: list[Field] = [
         "tab",
         0,
         100,
-        5,
-        help="How much less the provider charges for cached input tokens.",
+        1,
+        help="Discount on cached input tokens.",
     ),
     Field(
         "sinc",
@@ -310,15 +310,15 @@ FIELDS: list[Field] = [
     ),
     Field(
         "onb",
-        "Onboarding, one-time $",
+        "Onboarding, one-time $K",
         "float",
         "Serving cost",
         "tab",
         0,
-        10_000_000,
-        5_000,
+        10_000,
+        5,
         "%.0f",
-        help="Spread evenly over the contract term.",
+        help="In thousands. Spread evenly over the contract term.",
     ),
     Field(
         "tgm",
@@ -328,8 +328,8 @@ FIELDS: list[Field] = [
         "tab",
         50,
         95,
-        0.5,
-        "%.1f",
+        1,
+        "%.0f",
         help="At or above it the margin check passes.",
     ),
     Field(
@@ -340,8 +340,8 @@ FIELDS: list[Field] = [
         "tab",
         30,
         95,
-        0.5,
-        "%.1f",
+        1,
+        "%.0f",
         help="Below it the deal goes to VP Finance. Between floor and target, to the deal desk.",
     ),
     Field(
@@ -376,7 +376,7 @@ FIELDS: list[Field] = [
         24,
         1,
         "%.0f",
-        help="CAC should be earned back within this many months. Past it the deal desk signs off, past 24 months VP Finance.",
+        help="CAC should be earned back within this many months. Past it the deal desk signs off, past 24 VP Finance.",
     ),
     Field(
         "cush",
@@ -398,21 +398,21 @@ FIELDS: list[Field] = [
         "tab",
         1.0,
         3.0,
-        0.25,
-        "%.2f",
+        0.1,
+        "%.1f",
         help="Highest overage price the cheapest-terms search may quote.",
     ),
     Field(
         "cac",
-        "Customer acquisition cost (CAC), $",
+        "Customer acquisition cost (CAC), $K",
         "float",
         "Payback check",
         "tab",
-        1_000,
-        50_000_000,
-        5_000,
+        1,
+        50_000,
+        10,
         "%.0f",
-        help="Sales and marketing cost to win this customer. It drives the payback check.",
+        help="Sales and marketing cost to win this customer, in thousands. It drives the payback check.",
     ),
     Field(
         "sx",
@@ -425,7 +425,7 @@ FIELDS: list[Field] = [
         1,
         help="Seats added each year by a customer that stays.",
     ),
-    Field("ug", "Usage growth, % a year", "int", "Payback check", "tab", -20, 200, 5, help="Growth in tokens used each year."),
+    Field("ug", "Usage growth, % a year", "int", "Payback check", "tab", -20, 200, 1, help="Growth in tokens used each year."),
     Field(
         "ch",
         "Customer churn, % a year",
@@ -448,7 +448,7 @@ FIELDS: list[Field] = [
         "tab",
         0,
         80,
-        5,
+        1,
         help="How fast model prices drop. Growth, churn and these rates feed only the payback check.",
     ),
 ]
@@ -464,7 +464,7 @@ def defaults_for(s: Scenario, cushion: float) -> dict[str, Any]:
     d, c, h, pol = s.deal, s.costs, s.cohort, s.policy
     return {
         "seats": d.committed_seats,
-        "commit": float(d.base_platform_fee_monthly),
+        "commit": float(d.base_platform_fee_monthly) / 1000,  # shown in $K
         "term": d.contract_term_months,
         "disc": _p(d.contract_discount_pct),
         "incl": float(d.included_monthly_units),
@@ -487,15 +487,15 @@ def defaults_for(s: Scenario, cushion: float) -> dict[str, Any]:
         "soutc": float(c.small_output_cost_per_unit),
         "infra": float(c.fixed_infra_overhead_monthly),
         "sup": _p(c.support_and_se_pct_of_acv),
-        "onb": float(c.onboarding_cost_one_time),
-        "tgm": round(pol.target_gm_pct * 100, 1),
-        "fgm": round(pol.floor_gm_pct * 100, 1),
+        "onb": float(c.onboarding_cost_one_time) / 1000,  # shown in $K
+        "tgm": float(round(pol.target_gm_pct * 100)),
+        "fgm": float(round(pol.floor_gm_pct * 100)),
         "sdl": _p(pol.max_standard_discount_pct),
         "edl": _p(pol.max_exception_discount_pct),
         "pay": float(pol.max_payback_months),
         "cush": round(cushion * 100, 1),
         "ovcap": DEFAULT_OVERAGE_CAP,
-        "cac": float(h.cac),
+        "cac": float(h.cac) / 1000,  # shown in $K
         "sx": _p(h.annual_seat_expansion_pct),
         "ug": _p(h.annual_usage_growth_pct),
         "ch": _p(h.annual_logo_churn_pct),
@@ -541,7 +541,7 @@ def build_inputs(
         # The first screen takes overage as a dollar price. The model works in multiples of list.
         v["ovm"] = float(v["ovr"]) / float(v["ovp"])
     terms = DealTerms(
-        base_platform_fee_monthly=float(v["plat"] if seated else v["commit"]),
+        base_platform_fee_monthly=float(v["plat"]) if seated else float(v["commit"]) * 1000,
         committed_seats=int(v["seats"]) if seated else 0,
         list_seat_price_monthly=float(v["seatp"]) if seated else 0.0,
         included_monthly_units=float(v["incl"] if seated else v["incl_pool"]),
@@ -570,11 +570,11 @@ def build_inputs(
             "small_output_cost_per_unit": float(v["soutc"]),
             "fixed_infra_overhead_monthly": float(v["infra"]),
             "support_and_se_pct_of_acv": int(v["sup"]) / 100,
-            "onboarding_cost_one_time": float(v["onb"]),
+            "onboarding_cost_one_time": float(v["onb"]) * 1000,
         }
     )
     cohort = CohortAssumptions(
-        cac=float(v["cac"]),
+        cac=float(v["cac"]) * 1000,
         annual_seat_expansion_pct=int(v["sx"]) / 100,
         annual_usage_growth_pct=int(v["ug"]) / 100,
         annual_logo_churn_pct=int(v["ch"]) / 100,
@@ -612,5 +612,5 @@ def values_from_terms(t: DealTerms, preset: str) -> dict[str, Any]:
         out["plat"] = float(t.base_platform_fee_monthly)
     else:
         out["incl_pool"] = float(t.included_monthly_units)
-        out["commit"] = float(t.base_platform_fee_monthly)
+        out["commit"] = float(t.base_platform_fee_monthly) / 1000
     return out

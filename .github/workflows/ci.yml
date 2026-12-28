@@ -29,3 +29,20 @@ jobs:
         run: pytest -v
       - name: App import check
         run: python -c "import app"
+
+  browser:
+    # Reset buttons, examples switched after edits, phone widths, named chart axes and waterfall labels that add up.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies and Chromium
+        run: |
+          pip install -r requirements-dev.txt playwright==1.63.0
+          python -m playwright install --with-deps chromium
+      - name: Browser smoke test
+        env:
+          RUN_BROWSER_TESTS: "1"
+        run: python -m pytest -q tests/browser
