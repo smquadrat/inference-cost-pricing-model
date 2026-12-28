@@ -35,3 +35,29 @@ def test_random_waterfalls_always_add_up() -> None:
         assert len(units) == 1  # one unit for the whole chart
         shown = [_num(lab) for lab in labels]
         assert abs(sum(shown[:-1]) - shown[-1]) < 1e-6 * max(1.0, abs(shown[-1]))
+
+
+def test_subtotal_is_never_changed_by_a_later_segment() -> None:
+    # From a round-4 review: the gross-profit reconciliation used to move net contract value from $80K to $81K.
+    labels = waterfall_labels(
+        [100_250, -19_760, 80_490, -9_900, -9_900, -9_900, -9_900, 40_890],
+        ["absolute", "relative", "total", "relative", "relative", "relative", "relative", "total"],
+    )
+    shown = [_num(lab) for lab in labels]
+    assert shown[0] + shown[1] == shown[2] == 80_000
+    assert abs(shown[2] + sum(shown[3:7]) - shown[7]) < 1e-6
+
+
+def test_random_waterfalls_with_a_subtotal_add_up() -> None:
+    rng = random.Random(11)
+    for _ in range(5000):
+        start = rng.uniform(50_000, 2_000_000)
+        cuts = [-rng.uniform(0, start * 0.3) for _ in range(rng.randint(1, 3))]
+        sub = start + sum(cuts)
+        costs = [-rng.uniform(0, sub * 0.3) for _ in range(rng.randint(1, 5))]
+        values = [start, *cuts, sub, *costs, sub + sum(costs)]
+        measures = ["absolute", *["relative"] * len(cuts), "total", *["relative"] * len(costs), "total"]
+        shown = [_num(lab) for lab in waterfall_labels(values, measures)]
+        k = 1 + len(cuts)
+        assert abs(shown[0] + sum(shown[1:k]) - shown[k]) < 1e-6 * max(1.0, shown[k])
+        assert abs(shown[k] + sum(shown[k + 1 : -1]) - shown[-1]) < 1e-6 * max(1.0, abs(shown[-1]))

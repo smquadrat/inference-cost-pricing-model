@@ -6,6 +6,7 @@ Red is reserved for a policy breach or a failure line.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from html import escape
 from typing import Any
 
@@ -56,8 +57,8 @@ h2, h3, h4 {{ margin-top: 0.4rem; }}
 .wb-how {{ border-top: 1px solid {RULE}; border-bottom: 1px solid {RULE}; padding: 6px 0 8px; margin: 2px 0 8px;
           font-size: 13.5px; line-height: 1.5; color: {INK}; }}
 .wb-how .wb-how-t {{ font: 600 11.5px/1.4 {SANS}; letter-spacing: .05em; text-transform: uppercase; color: {MUTED};
-                    margin-bottom: 3px; }}
-.wb-how p {{ margin: 0 0 3px; }}
+                    margin-right: 4px; }}
+.wb-how p {{ margin: 0 0 2px; font-size: 13.5px; line-height: 1.5; }}
 details.wb-how {{ display: none; }}
 details.wb-how summary {{ cursor: pointer; font: 600 12px/1.6 {SANS}; letter-spacing: .05em; text-transform: uppercase;
                          color: {MUTED}; }}
@@ -77,7 +78,7 @@ details.wb-how summary {{ cursor: pointer; font: 600 12px/1.6 {SANS}; letter-spa
 .wb-v.breach {{ color: {RED}; }}
 .wb-d {{ font-size: 12.5px; color: {MUTED}; }}
 .wb-grp {{ font: 600 12px/1 {SANS}; letter-spacing: .05em; text-transform: uppercase; color: {MUTED}; margin: 6px 0 2px; }}
-.wb-grp em {{ font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 500; }}
+.wb-grp em {{ font-style: normal; font-weight: 400; }}
 .wb-derived {{ font-size: 12.5px; color: {MUTED}; margin: 0 0 6px; }}
 .wb-ct {{ font-size: 15px; font-weight: 600; color: {INK}; margin: 0; }}
 .wb-cs {{ font-size: 13px; color: {MUTED}; margin: 2px 0 0; }}
@@ -175,11 +176,13 @@ def result_block(
     )
 
 
-def problem_block(message: str) -> str:
-    """Shown where the result goes when the inputs cannot be priced. Inputs stay on screen to fix it."""
+def problem_block(message: str, after: str = "") -> str:
+    """Shown where the result goes when the inputs cannot be priced. Inputs stay on screen to fix it. `after` says
+    what comes back once they can."""
+    note = f'<span class="wb-flip">{escape(after)}</span>' if after else ""
     return (
         f'<div class="wb-res"><div class="wb-lab">Result for these inputs</div>'
-        f'<span class="wb-chip">Check the inputs</span>{escape(message)}</div>'
+        f'<span class="wb-chip">Check the inputs</span>{escape(message)}{note}</div>'
     )
 
 
@@ -202,7 +205,10 @@ def how_block(title: str, paragraphs: list[str]) -> tuple[str, str]:
     """The rule behind the verdict. Open above the verdict on wide screens, a closed section under it on phones.
     Paragraphs are trusted HTML built by the app (escaped text with <b> leads)."""
     body = "".join(f"<p>{p_}</p>" for p_ in paragraphs)
-    desk = f'<div class="wb-how"><div class="wb-how-t">{escape(title)}</div>{body}</div>'
+    # On wide screens the title runs into the first line, so the rule takes no extra line.
+    run_in = f'<span class="wb-how-t">{escape(title)}</span> '
+    desk_body = "".join(f"<p>{run_in if i == 0 else ''}{p_}</p>" for i, p_ in enumerate(paragraphs))
+    desk = f'<div class="wb-how">{desk_body}</div>'
     phone = f'<details class="wb-how"><summary>{escape(title)}</summary>{body}</details>'
     return desk, phone
 
@@ -226,7 +232,7 @@ def line_key(items: list[tuple[str, str, bool]]) -> str:
 
 
 def group_label(text: str, tag: str = "") -> str:
-    tag_html = f" <em>{escape(tag)}</em>" if tag else ""
+    tag_html = f" <em>· {escape(tag)}</em>" if tag else ""
     return f'<div class="wb-grp">{escape(text)}{tag_html}</div>'
 
 
@@ -333,7 +339,8 @@ def waterfall_labels(values: list[float], measures: list[str], signed: bool = Fa
                 shown[j] = round(shown[j] + sign * grain, places)
                 diff = round(diff - sign * grain, places)
                 k += 1
-            run, seg = shown[i], [i]
+            # A total is settled once shown. The next segment starts from it but never adjusts it.
+            run, seg = shown[i], []
 
     def fmt(x: float, kind: str) -> str:
         sign = "−" if x < 0 else ("+" if signed and kind == "relative" and x > 0 else "")
@@ -341,6 +348,22 @@ def waterfall_labels(values: list[float], measures: list[str], signed: bool = Fa
         return f"{sign}${body}{suffix}"
 
     return [fmt(x, k) for x, k in zip(shown, measures, strict=False)]
+
+
+def tick_labels(ticks: Sequence[float], bar_labels: Sequence[str]) -> list[str]:
+    """Axis ticks in the same unit as a waterfall's bar labels, so the chart reads in one unit throughout. Bars in
+    exact dollars get ticks in $K, which stay short enough not to collide on a phone."""
+    unit = next((lab[-1] for lab in bar_labels if lab and lab[-1] in "KM"), "K")
+
+    def one(t_: float) -> str:
+        if t_ == 0:
+            return "$0"
+        sign = "−" if t_ < 0 else ""
+        if unit == "K":
+            return f"{sign}${abs(t_) / 1e3:,.0f}K"
+        return f"{sign}${abs(t_) / 1e6:,.1f}M"
+
+    return [one(t_) for t_ in ticks]
 
 
 PLOT_CONFIG = {"displayModeBar": False, "responsive": True}

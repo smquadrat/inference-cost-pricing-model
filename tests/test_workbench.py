@@ -6,6 +6,7 @@ drift from what the model computes.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -432,6 +433,54 @@ def test_method_renders():
     text = _text(at)
     assert not at.exception and "How the numbers are built" in text and "Choices built in" in text
     assert "Stainless" not in text and "Fixed for this example" not in text
+
+
+def test_method_bands_name_their_boundaries():
+    # A discount right at the rep's limit must fall in exactly one column.
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
+    at.session_state["tab"] = "Method"
+    at.run()
+    page = _text(at) + _html(at)
+    assert "Discount up to 20%" in page and "Discount over 20%, up to 35%" in page and "Discount over 35%" in page
+    assert "Margin 65% to under 75%" in page
+
+
+def test_no_tab_is_blank_when_inputs_cannot_be_priced():
+    from streamlit.testing.v1 import AppTest
+
+    for tab in ("Deal check", "Assumptions", "Method"):
+        at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
+        at.session_state["v_sup"] = 30
+        at.session_state["tab"] = tab
+        at.run()
+        html = _html(at)
+        assert not at.exception and "Check the inputs" in html, tab
+        assert "come back as soon as" in html or "shows once the inputs" in html, tab
+        if tab == "Assumptions":
+            # The reader is already on that tab, so the message does not send them there, and it repeats by Reset.
+            # The Deal check copy keeps "on the Assumptions tab". The two on that tab drop it.
+            assert html.count("Lower one of them on the Assumptions tab.") == 1
+            assert html.count("Lower one of them.") == 2
+
+
+def test_seat_growth_only_on_seated_deals():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
+    at.session_state["p"] = "API commit"
+    at.session_state["tab"] = "Assumptions"
+    at.run()
+    assert not at.exception and "Seat growth" not in _text(at)
+
+
+def test_end_labels_use_a_true_minus():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90).run()
+    texts = [a.get("text", "") for c in at.get("plotly_chart") for a in json.loads(c.proto.spec)["layout"].get("annotations", [])]
+    assert any("−19.1% overage not charged" in t for t in texts) and not any("-19" in t for t in texts)
 
 
 def test_robustness_on_random_deals_matches_quoted_figures():

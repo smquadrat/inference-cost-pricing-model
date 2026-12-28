@@ -7,6 +7,7 @@ look, the field registry and session state. Audits and secondary analyses live i
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -211,8 +212,9 @@ def discount_bridge(terms: Any, pricing: Any) -> str:
     )
 
 
-def assumptions_tab(top_html: str, preset: str, dflt: dict[str, Any]) -> None:
-    """Every value the example sets, editable, under the verdict or the message that replaces it."""
+def assumptions_tab(top_html: str, preset: str, dflt: dict[str, Any], end_html: str = "") -> None:
+    """Every value the example sets, editable, under the verdict or the message that replaces it. `end_html` repeats a
+    message just above Reset, where a change near the bottom of the tab is made."""
     with tabs[1]:
         if not tabs[1].open:
             return
@@ -229,15 +231,25 @@ def assumptions_tab(top_html: str, preset: str, dflt: dict[str, Any]) -> None:
             for i in range(0, len(fs), 3):
                 for col, f in zip(st.columns(3), fs[i : i + 3]):
                     render(f, dflt, col)
+        if end_html:
+            st.html(end_html)
         st.button("Reset these assumptions", on_click=on_reset_assumptions, key="reset_assumptions")
 
 
+AFTER_FIX = "The verdict, numbers and charts come back as soon as these inputs can be priced together."
+
+
 def stop_with(message: str, result_area: Any, preset: str, dflt: dict[str, Any]) -> None:
-    """Inputs that cannot be priced: say why where the result goes, keep every input on screen, then stop."""
-    box = T.problem_block(message)
+    """Inputs that cannot be priced: say why where the result goes, keep every input on screen, then stop.
+    Every tab says the same, so none is left blank."""
     with result_area:
-        st.html(box)
-    assumptions_tab(box, preset, dflt)
+        st.html(T.problem_block(message, AFTER_FIX))
+    # On the Assumptions tab itself, "on the Assumptions tab" would point to where the reader already is.
+    here = T.problem_block(message.replace(" on the Assumptions tab", ""), AFTER_FIX)
+    assumptions_tab(here, preset, dflt, end_html=here)
+    with tabs[2]:
+        if tabs[2].open:
+            st.html(T.problem_block(message, "The method for this deal shows once the inputs can be priced together."))
     st.html(T.footer("", LINKS))
     st.stop()
 
@@ -361,14 +373,13 @@ with tabs[0]:
         "How a deal is approved",
         [
             f"Four checks: gross margin of at least {pctr(policy.target_gm_pct)}, a discount within the rep’s limit "
-            f"({_lim(12, 'rep')} for 12 months, {_lim(24, 'rep')} for 24, {_lim(36, 'rep')} for 36), customer acquisition "
-            f"cost (CAC) payback within {policy.max_payback_months:g} months and overage at or above its floor, the price "
-            f"at which each extra million tokens still earns {pctr(policy.target_gm_pct)} gross margin after serving and "
-            "support costs.",
-            "<b>All four pass:</b> the rep can sign. <b>Any check fails:</b> the deal desk signs off. "
-            f"<b>Margin under {pctr(policy.floor_gm_pct)}, a discount over the exception limit ({_lim(12, 'exc')} for "
-            f"12 months, {_lim(24, 'exc')} for 24, {_lim(36, 'exc')} for 36) or payback over "
-            f"{policy.blocked_payback_months:g} months:</b> VP Finance signs off.",
+            f"({_lim(12, 'rep')}, {_lim(24, 'rep')} or {_lim(36, 'rep')} for 12, 24 or 36 months), customer acquisition "
+            f"cost (CAC) payback within {policy.max_payback_months:g} months and overage at or above its floor, the "
+            f"price at which extra usage still earns {pctr(policy.target_gm_pct)} gross margin. <b>All four pass:</b> "
+            "the rep can sign. <b>Any fails:</b> the deal desk signs off. "
+            f"<b>Margin under {pctr(policy.floor_gm_pct)}, a discount over {_lim(12, 'exc')}, {_lim(24, 'exc')} or "
+            f"{_lim(36, 'exc')} by term or payback over {policy.blocked_payback_months:g} months:</b> VP Finance signs "
+            "off.",
         ],
     )
     payback_txt = "not recovered" if math.isinf(payback) else f"{payback:.1f} months"
@@ -386,10 +397,13 @@ with tabs[0]:
         [(*check_vals[c.code], c.status is DealStatus.COMPLIANT) for c in result.checks if c.code in check_vals]
     )
     with result_area:
-        st.html(how_desk)
-        st.html(T.result_block(line.chip, line.tone, line.sentence, flip, settings, "", settings_short))
-        st.html(how_phone)
-        st.html(checks_html)
+        # One element, so the page adds no gap between the parts (the phone copy of the rule is hidden on desktop).
+        st.html(
+            how_desk
+            + T.result_block(line.chip, line.tone, line.sentence, flip, settings, "", settings_short)
+            + how_phone
+            + checks_html
+        )
 
     with right:
         # The checks and the approver sit above, so the boxes carry the money: what the deal brings in, what it keeps
@@ -485,22 +499,40 @@ with tabs[0]:
                         hovertemplate=name + "<br>%{x:.2f}x forecast<br>%{y:.1f}%<extra></extra>",
                     )
                 )
-            # Direct labels at the right end, highest first. A label only ever moves down from its line, so a line below
-            # the target is never labelled above it, and labels that finish close together stay apart.
+            # Direct labels at the right end, highest first. Labels that finish close together spread evenly around
+            # their lines, so each stays as near its own line as the spacing allows and the order never changes.
             ends = sorted(((curve[s_].iloc[-1] * 100, n_, c_) for s_, n_, c_, _ in plotted), key=lambda t: -t[0])
             lo_y = min(float((curve[s_] * 100).min()) for s_, _, _, _ in plotted)
             hi_y = max(float((curve[s_] * 100).max()) for s_, _, _, _ in plotted)
             target = policy.target_gm_pct * 100
-            y_lo = 25 * math.floor((min(0.0, lo_y) - 6) / 25)
-            y_hi = 25 * math.ceil((max(target, hi_y) + 6) / 25)
-            gap = (y_hi - y_lo) * 0.085
-            last = 1e9
-            for yv, name, color in [] if phone else ends:
-                ypos = min(yv, last - gap)
+            # A round tick step that keeps the axis to about six ticks, even when extreme inputs send margin far below 0.
+            raw = max(25.0, (max(target, hi_y) - min(0.0, lo_y)) / 6)
+            mag = 10 ** math.floor(math.log10(raw))
+            step = int(next(m_ * mag for m_ in (1, 2.5, 5, 10) if m_ * mag >= raw))
+            y_lo = step * math.floor((min(0.0, lo_y) - 6) / step)
+            y_hi = step * math.ceil((max(target, hi_y) + 6) / step)
+            gap = (y_hi - y_lo) * 0.075  # one label's height in axis units
+            pos = [e[0] for e in ends]
+            for _ in range(len(pos)):  # settle clusters: each one centred on its lines, labels a gap apart
+                groups: list[list[int]] = [[0]] if pos else []
+                for i in range(1, len(pos)):
+                    if pos[groups[-1][-1]] - pos[i] < gap - 1e-9:
+                        groups[-1].append(i)
+                    else:
+                        groups.append([i])
+                for g in groups:
+                    mid = sum(ends[i][0] for i in g) / len(g) + gap * (len(g) - 1) / 2
+                    for k, i in enumerate(g):
+                        pos[i] = mid - k * gap
+            for (yv, name, color), ypos in zip([] if phone else ends, pos, strict=False):
                 fig.add_annotation(
-                    x=4, y=ypos, text=f" {yv:.1f}% {name}", showarrow=False, xanchor="left", font=dict(color=color, size=12)
+                    x=4,
+                    y=ypos,
+                    text=f" {yv:.1f}% {name}".replace("-", "−"),
+                    showarrow=False,
+                    xanchor="left",
+                    font=dict(color=color, size=12),
                 )
-                last = ypos
             # The target is named on the axis, so its label can never sit on a line.
             # Drawn only across the data, so it never runs through the end labels.
             fig.add_shape(
@@ -511,7 +543,7 @@ with tabs[0]:
                 y1=target,
                 line=dict(color=T.MUTED, width=1.2, dash="dash"),
             )
-            ticks: list[float] = [float(t_) for t_ in range(int(y_lo), int(y_hi) + 1, 25) if abs(t_ - target) >= 6]
+            ticks: list[float] = [float(t_) for t_ in range(int(y_lo), int(y_hi) + 1, step) if abs(t_ - target) >= 6]
             ticks = sorted([*ticks, target])
             tick_text = [
                 (f"{pctr(policy.target_gm_pct)} target" if t_ == target else f"{t_:.0f}%").replace("-", "−") for t_ in ticks
@@ -529,7 +561,7 @@ with tabs[0]:
                     xanchor="left",
                     yanchor="bottom",
                 )
-            T.base_layout(fig, height=260, showlegend=False)
+            T.base_layout(fig, height=230, showlegend=False)
             fig.update_layout(margin=dict(l=10, r=14 if phone else 150, t=10, b=10))
             fig.update_xaxes(
                 title=T.axis_title("Usage, multiple of forecast"),
@@ -590,7 +622,7 @@ with tabs[0]:
                 y=[x[0] for x in flow],
                 x=[x[1] for x in flow],
                 measure=[x[2] for x in flow],
-                text=T.waterfall_labels([x[1] for x in flow], [x[2] for x in flow]),
+                text=(flow_labels := T.waterfall_labels([x[1] for x in flow], [x[2] for x in flow])),
                 textposition="outside",
                 textfont=dict(color=T.INK),
                 connector=dict(line=dict(color=T.RULE, width=1)),
@@ -620,7 +652,7 @@ with tabs[0]:
         wf.update_xaxes(
             range=[x_lo, x_top],
             tickvals=x_ticks,
-            ticktext=[money(t_).replace("-", "−") for t_ in x_ticks],
+            ticktext=T.tick_labels(x_ticks, flow_labels),
             tickangle=0,
             title=T.axis_title("Dollars a year"),
         )
@@ -746,10 +778,12 @@ with tabs[2]:
         shown = matrix.apply(lambda c: c.map(approver_short))
 
         def plain(label: str) -> str:
+            # Middle bands name which side owns each boundary: a 25% discount is "up to 25%", never "25% to 40%".
+            label = re.sub(r"^GM (\S+) to (\S+)$", r"Margin \1 to under \2", label)
+            label = re.sub(r"^Discount (\S+) to (\S+)$", r"Discount over \1, up to \2", label)
             return (
                 label.replace("GM >= ", "Margin at least ")
                 .replace("GM < ", "Margin below ")
-                .replace("GM ", "Margin ")
                 .replace("Discount <= ", "Discount up to ")
                 .replace("Discount > ", "Discount over ")
             )

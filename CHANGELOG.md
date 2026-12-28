@@ -2,6 +2,16 @@
 
 ![Build progression](docs/diagrams/build_progression.png)
 
+## v4.3.1: Review fixes
+
+- The waterfall labels now add up on both totals. Rounding gross profit could move net contract value by $1K.
+- The first screen fits at 1280 by 900: the rule runs as one tighter paragraph and the margin chart is shorter.
+- End labels on the margin chart sit beside their own lines and use a true minus. Ticks scale to any range.
+- Waterfall ticks use the same unit as the bar labels.
+- When inputs cannot be priced, the Method tab says so instead of staying blank. On the Assumptions tab the message also sits by Reset.
+- Seat growth shows only on seated deals. Seats at a $0 price count as nothing to price.
+- Method names which side owns each band boundary (“over 25%, up to 40%”).
+
 ## v4.3.0: The rule up front and a badge that names who signs
 
 - A short block under the title defines the four checks and who signs off, before the result. On a phone it folds under the result.

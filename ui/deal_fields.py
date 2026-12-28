@@ -424,6 +424,7 @@ FIELDS: list[Field] = [
         100,
         1,
         help="Seats added each year by a customer that stays.",
+        presets=SEATED,
     ),
     Field("ug", "Usage growth, % a year", "int", "Payback check", "tab", -20, 200, 1, help="Growth in tokens used each year."),
     Field(
@@ -524,9 +525,10 @@ def input_problem(preset: str, v: dict[str, Any]) -> str | None:
             "rep limit at or below the exception limit on the Assumptions tab."
         )
     fee = float(v["plat"] if seated else v["commit"])
-    seats = int(v["seats"]) if seated else 0
+    # Seats at a $0 list price bring in nothing, so they do not count as something to price.
+    seats = int(v["seats"]) if seated and float(v["seatp"]) > 0 else 0
     if fee <= 0 and seats <= 0 and float(v["addon"]) <= 0:
-        what = "a platform fee, seats or add-ons" if seated else "a platform commit or add-ons"
+        what = "a platform fee, priced seats or add-ons" if seated else "a platform commit or add-ons"
         return f"This deal has nothing to price. Set {what}."
     return None
 
