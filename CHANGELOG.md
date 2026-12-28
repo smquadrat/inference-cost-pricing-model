@@ -2,6 +2,12 @@
 
 ![Build progression](docs/diagrams/build_progression.png)
 
+## v4.2.1: Reset works and inputs that cannot be priced get a plain message
+
+- Reset and Reset these assumptions now restore every input on screen. Before, they reran the app but the inputs kept their edits.
+- Inputs that cannot be priced together get one plain sentence where the result goes, naming the inputs by their labels. The inputs and the Assumptions tab stay on screen so the change can be undone. Before, the app showed an error with internal field names or a traceback, and the Assumptions tab went blank.
+- Support share plus the margin target reaching 100% no longer crashes the overage search. The payback limit stops at the 24-month VP Finance line.
+
 ## v4.2.0: Explained controls and an Assumptions tab
 
 - The first screen keeps five controls (six for API commit): term, discount, included tokens, the overage price in dollars per million tokens and forecast usage. Each prints a one-line explanation under it. The discount explanation follows the example's terms and the Assumptions tab.

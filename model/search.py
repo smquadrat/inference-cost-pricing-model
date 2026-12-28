@@ -367,6 +367,8 @@ def overage_needed(
     if math.isfinite(r_min):
         per_mult = terms.overage_units * MONTHS_PER_YEAR * terms.overage_unit_price * disc_factor
         need_m = max(need_m, (r_min - (p.net_acv - p.overage_arr)) / per_mult)
+    if not math.isfinite(need_m):
+        return None  # no overage price earns the target (support share plus target reach 100%)
     return _ceil_to(need_m, 0.05)
 
 

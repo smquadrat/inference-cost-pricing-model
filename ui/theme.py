@@ -154,6 +154,14 @@ def result_block(
     )
 
 
+def problem_block(message: str) -> str:
+    """Shown where the result goes when the inputs cannot be priced. Inputs stay on screen to fix it."""
+    return (
+        f'<div class="wb-res"><div class="wb-lab">Result for these inputs</div>'
+        f'<span class="wb-chip">Check the inputs</span>{escape(message)}</div>'
+    )
+
+
 def kpi_grid(items: list[tuple[str, str, str, bool]]) -> str:
     """(label, value, basis, is_breach) for four key numbers."""
     cells = "".join(

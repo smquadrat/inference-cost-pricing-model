@@ -53,6 +53,7 @@ from ui.deal_fields import (
     SEATED,
     build_inputs,
     defaults_for,
+    input_problem,
     overage_cap,
     values_from_terms,
 )
@@ -137,7 +138,10 @@ def on_preset() -> None:
 
 
 def on_reset() -> None:
+    """Back to the first load: the default example and its values, written into every input so none keeps an edit."""
     clear_all()
+    st.session_state["p"] = PRESET_LABELS["coding"]
+    load_values(FIELDS, defaults("coding"))
 
 
 def on_reset_assumptions() -> None:
@@ -207,6 +211,37 @@ def discount_bridge(terms: Any, pricing: Any) -> str:
     )
 
 
+def assumptions_tab(top_html: str, preset: str, dflt: dict[str, Any]) -> None:
+    """Every value the example sets, editable, under the verdict or the message that replaces it."""
+    with tabs[1]:
+        if not tabs[1].open:
+            return
+        st.html(top_html)
+        st.html(
+            T.note(
+                "Each example deal sets these values. Change any of them and the verdict above updates. The first "
+                "screen keeps the terms a buyer and a deal desk negotiate and the usage forecast."
+            )
+        )
+        for group in dict.fromkeys(f.group for f in FIELDS if f.where == "tab" and f.applies(preset)):
+            st.markdown(f"##### {group}")
+            fs = [f for f in FIELDS if f.where == "tab" and f.group == group and f.applies(preset)]
+            for i in range(0, len(fs), 3):
+                for col, f in zip(st.columns(3), fs[i : i + 3]):
+                    render(f, dflt, col)
+        st.button("Reset these assumptions", on_click=on_reset_assumptions, key="reset_assumptions")
+
+
+def stop_with(message: str, result_area: Any, preset: str, dflt: dict[str, Any]) -> None:
+    """Inputs that cannot be priced: say why where the result goes, keep every input on screen, then stop."""
+    box = T.problem_block(message)
+    with result_area:
+        st.html(box)
+    assumptions_tab(box, preset, dflt)
+    st.html(T.footer("", LINKS))
+    st.stop()
+
+
 # --------------------------------------------------------------------------
 # Page
 # --------------------------------------------------------------------------
@@ -253,11 +288,13 @@ with tabs[0]:
         if f.key not in values:
             values[f.key] = current(f, dflt)
 
+    problem = input_problem(preset, values)
+    if problem:
+        stop_with(problem, result_area, preset, dflt)
     try:
         terms, costs, cohort, policy, cushion = build_inputs(scen, preset, values)
-    except ValidationError as exc:
-        st.error("Inputs failed validation. " + "; ".join(e["msg"] for e in exc.errors()))
-        st.stop()
+    except ValidationError:
+        stop_with("These inputs cannot be priced together. Undo the last change or press Reset.", result_area, preset, dflt)
 
     fixed_bits = []
     if terms.committed_seats:
@@ -609,22 +646,7 @@ with tabs[0]:
 # Assumptions: every value set for the example, editable, with the verdict on top
 # --------------------------------------------------------------------------
 
-with tabs[1]:
-    if tabs[1].open:
-        st.html(T.result_block(line.chip, line.tone, line.sentence, "", settings, "", settings_short))
-        st.html(
-            T.note(
-                "Each example deal sets these values. Change any of them and the verdict above updates. The first "
-                "screen keeps the terms a buyer and a deal desk negotiate and the usage forecast."
-            )
-        )
-        for group in dict.fromkeys(f.group for f in FIELDS if f.where == "tab" and f.applies(preset)):
-            st.markdown(f"##### {group}")
-            fs = [f for f in FIELDS if f.where == "tab" and f.group == group and f.applies(preset)]
-            for i in range(0, len(fs), 3):
-                for col, f in zip(st.columns(3), fs[i : i + 3]):
-                    render(f, dflt, col)
-        st.button("Reset these assumptions", on_click=on_reset_assumptions, key="reset_assumptions")
+assumptions_tab(T.result_block(line.chip, line.tone, line.sentence, "", settings, "", settings_short), preset, dflt)
 
 # --------------------------------------------------------------------------
 # Method: rendered only when open

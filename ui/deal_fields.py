@@ -373,7 +373,7 @@ FIELDS: list[Field] = [
         "Approval policy",
         "tab",
         1,
-        60,
+        24,
         1,
         "%.0f",
         help="CAC should be earned back within this many months. Past it the deal desk signs off, past 24 months VP Finance.",
@@ -502,6 +502,33 @@ def defaults_for(s: Scenario, cushion: float) -> dict[str, Any]:
         "up": _p(h.annual_price_uplift_pct),
         "defl": _p(h.inference_cost_deflation_pct),
     }
+
+
+def input_problem(preset: str, v: dict[str, Any]) -> str | None:
+    """A plain sentence when inputs cannot be priced together, naming the inputs by their labels. None when they can."""
+    seated = preset in SEATED
+    sup, tgm, fgm = int(v["sup"]), float(v["tgm"]), float(v["fgm"])
+    if sup + tgm >= 100:
+        return (
+            f"Support and solutions engineering ({sup}% of contract) plus the margin target ({tgm:g}%) reach 100%, so "
+            "no price can earn the target. Lower one of them on the Assumptions tab."
+        )
+    if fgm > tgm:
+        return (
+            f"The margin floor ({fgm:g}%) is above the margin target ({tgm:g}%). Set the floor at or below the target "
+            "on the Assumptions tab."
+        )
+    if int(v["sdl"]) > int(v["edl"]):
+        return (
+            f"The rep discount limit ({int(v['sdl'])}%) is above the exception discount limit ({int(v['edl'])}%). Set the "
+            "rep limit at or below the exception limit on the Assumptions tab."
+        )
+    fee = float(v["plat"] if seated else v["commit"])
+    seats = int(v["seats"]) if seated else 0
+    if fee <= 0 and seats <= 0 and float(v["addon"]) <= 0:
+        what = "a platform fee, seats or add-ons" if seated else "a platform commit or add-ons"
+        return f"This deal has nothing to price. Set {what}."
+    return None
 
 
 def build_inputs(
