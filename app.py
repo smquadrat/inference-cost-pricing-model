@@ -586,7 +586,7 @@ with tabs[0]:
             f"the rate at which added usage earns the {pctr(policy.target_gm_pct)} target after serving and support cost."
         )
         if has_floor_line or no_overage_charged:
-            note += " Price overage below it and every extra token dilutes margin."
+            note += f" Price overage below it and each extra token earns less than the {pctr(policy.target_gm_pct)} target."
         st.html(T.note(note))
         columns = {"Usage, x forecast": [f"{m:.2f}x" for m in curve["Usage Multiplier"]]}
         for series, name, _, _ in plotted:

@@ -2,6 +2,11 @@
 
 ![Build progression](docs/diagrams/build_progression.png)
 
+## v4.3.2: Chart note
+
+- The note under the margin chart says overage below the floor earns less than the target. It no longer says each token dilutes margin, which the flat line at default settings contradicted.
+- The README adds a Try this step where margin falls (overage at $5.00) and drops the test count.
+
 ## v4.3.1: Review fixes
 
 - The waterfall labels now add up on both totals. Rounding gross profit could move net contract value by $1K.

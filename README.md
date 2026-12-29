@@ -60,7 +60,8 @@ walks from list price to gross profit. **Cheapest terms that pass** gives the fi
 a Load button. On a deal that already passes, the box and table read **Lowest price that still passes** and show how far
 the price could fall.
 
-**Try this.** Raise the overage price to $9.50 and the margin and overage checks pass, leaving only the discount.
+**Try this.** Lower the overage price to $5.00, the list rate. Margin is 69.2% at forecast usage and falls to 66.7% at
+four times forecast. Raise it to $9.50 and the margin and overage checks pass, leaving only the discount.
 Load the 36-month terms and the badge turns to Rep can sign. Switch to Vertical SaaS or API commit for a different
 deal shape.
 
@@ -83,7 +84,7 @@ table (`data/benchmarks.json`, sources in [ASSUMPTIONS.md](docs/ASSUMPTIONS.md))
 - Prices seat, usage-based, prepaid commitment and hybrid deals, including ramps and price locks.
 - Costs inference from the input and output token mix, prompt caching and the share of traffic
   sent to a smaller model, using public Anthropic and OpenAI list prices.
-- **Finds the overage floor.** Below it, extra usage lowers margin, so margin tops out under
+- **Finds the overage floor.** Below it, extra usage earns less than the target, so margin ends up under
   target however much the customer grows. A bigger or smaller discount does not change that. The
   overage price or the seat price has to move.
 - Writes an approval memo for the deal desk ticket, with the approver and the proposed changes.
@@ -217,7 +218,7 @@ approved images.
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-pytest -q                          # 304 tests, 206 of them the limit test
+pytest -q                          # unit, app and limit tests
 python scripts/compare_rules.py    # the discount-rule comparison
 streamlit run app.py               # the app
 ```
