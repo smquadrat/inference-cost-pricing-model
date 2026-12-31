@@ -122,6 +122,19 @@ def test_reset_buttons_restore_every_input(browser: object, url: str) -> None:
     page.close()
 
 
+def test_the_selected_example_stays_selected_and_on_the_page(browser: object, url: str) -> None:
+    """Clicking the current example keeps its highlight. At tablet widths every option stays inside the page."""
+    for width in (900, 1280):
+        page = open_app(browser, url, width)
+        first = page.get_by_role("radio", name=PRESETS[0], exact=True)
+        first.click()
+        settle(page)
+        assert first.get_attribute("aria-checked") == "true"
+        last = page.get_by_role("radio", name=PRESETS[-1], exact=True).bounding_box()
+        assert last["x"] + last["width"] <= width - 16, f"picker runs off the page at {width} px"
+        page.close()
+
+
 @pytest.mark.skipif(len(PRESETS) < 2, reason="one example only")
 def test_switching_examples_after_edits_shows_the_new_example(browser: object, url: str) -> None:
     fresh = open_app(browser, url)

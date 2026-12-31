@@ -269,6 +269,7 @@ with tabs[0]:
         list(PRESET_LABELS.values()),
         default=PRESET_LABELS["coding"],
         key="p",
+        required=True,
         on_change=on_preset,
         label_visibility="collapsed",
     )
@@ -511,7 +512,7 @@ with tabs[0]:
             step = int(next(m_ * mag for m_ in (1, 2.5, 5, 10) if m_ * mag >= raw))
             y_lo = step * math.floor((min(0.0, lo_y) - 6) / step)
             y_hi = step * math.ceil((max(target, hi_y) + 6) / step)
-            gap = (y_hi - y_lo) * 0.075  # one label's height in axis units
+            gap = (y_hi - y_lo) * 0.1  # one label's height in axis units
             pos = [e[0] for e in ends]
             for _ in range(len(pos)):  # settle clusters: each one centred on its lines, labels a gap apart
                 groups: list[list[int]] = [[0]] if pos else []
@@ -736,7 +737,7 @@ with tabs[2]:
         rb = ROBUSTNESS_EVIDENCE
         st.markdown("#### How the numbers are built")
         st.markdown(
-            "- **Revenue.** Net contract value = (platform fee + seats × seat price) × (1 − discount) + add-ons + "
+            "- **Revenue.** Net contract value = (platform fee or commit + seats × seat price) × (1 − discount) + add-ons + "
             "overage units × overage rate, a month, times 12.\n"
             "- **Cost.** Forecast tokens × blended unit cost, which mixes the frontier and small model by the routed "
             "share and bills cached input at the cache-read discount. Fixed infrastructure, support (a share of billed "
@@ -746,8 +747,8 @@ with tabs[2]:
             "- **CAC payback.** Months of gross profit, following the customer through churn, seat expansion and usage "
             "growth, until the CAC is recovered.\n"
             "- **Search.** For each term it tries the negotiable terms (discount, overage price and included pool) "
-            "in quotable steps and keeps the cheapest package that passes every check. The step rules are in the "
-            "README."
+            "in quotable steps and keeps the cheapest package that passes every check. The step rules are in "
+            "docs/METHODOLOGY.md."
         )
         st.markdown("#### The four checks")
         rule_for = {
@@ -812,8 +813,8 @@ with tabs[2]:
             + "- Approval is tested at forecast usage. Inside the included pool every deal looks healthy.\n"
             "- List prices and the platform fee are price-book decisions, so the search never moves them. A deal desk "
             "negotiates terms. It does not reprice the product one deal at a time.\n"
-            "- A packaging tier should include no more usage than its price carries at the target margin. The README "
-            "checks each preset’s tiers and fences against that rule."
+            "- A packaging tier should include no more usage than its price carries at the target margin. In this "
+            "repository, model/packaging.py computes that usage limit for each tier."
         )
         st.markdown("#### What the checks show and what they do not")
         st.markdown(

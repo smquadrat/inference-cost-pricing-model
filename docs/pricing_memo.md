@@ -35,7 +35,8 @@ On 2,430 synthetic deals, approval by discount authority alone passed deals that
 margin target 43.7% of the time. Capping the discount fixed 11.6% of the deals outside policy. The
 model's recommended changes fixed 83.3%. Every remaining case was a CAC payback breach, which the
 recommended changes do not target. The cost is price: the median net price rose 13.4% under the model's
-changes. Win rate is not modeled.
+changes. A later search over the terms a buyer would negotiate cleared every deal outside policy at a
+median price rise of 10.5%. Win rate is not modeled.
 
 ## Changes to the approval process
 

@@ -8,7 +8,7 @@ The deals in the presets are synthetic. Model and product prices are public list
 |---|---|---|
 | Frontier model list price | $2.00 input / $10.00 output per M tokens (coding), $4.00 / $20.00 (vertical) | Claude Sonnet 5.5 and Opus 5.5 list prices. OpenAI gpt-6.2-sol is also $2.00 / $10.00. [Anthropic pricing](https://platform.claude.com/en/docs/about-claude/pricing), [OpenAI pricing](https://developers.openai.com/api/docs/pricing) |
 | Small model list price | $0.10 input / $0.50 output per M tokens | Claude Haiku 5.5 (prompts up to 100K tokens) and OpenAI gpt-6-luna. Same sources. |
-| Cache read discount | 95% (cache reads at 0.05x input) | Sonnet 5.5 and Opus 5.5 cache-hit pricing. Haiku 5.5 and some OpenAI models use 0.10x. Cache writes are not modeled. |
+| Cache read discount | 95% (cache reads at 0.05x input). 75% in the API commit example (0.25x input) | Sonnet 5.5 and Opus 5.5 cache-hit pricing. Haiku 5.5 and some OpenAI models use 0.10x. Cache writes are not modeled. |
 | Prompt cache hit rate | 80% coding, 50% vertical, 40% API | Assumption. Coding agents resend large repository context, which keeps hit rates high. Document workflows vary more. |
 | Input / output token share | 85% / 15% | Assumption for context-heavy workloads. Agentic workloads with long generations run higher output share. |
 | Share routed to small model | 20% coding, 25% vertical, 0% API | Assumption. A model provider does not choose the model for its API customers, so routing starts at zero. The Small-model % input shows the mix effect. |

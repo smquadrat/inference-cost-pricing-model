@@ -2,6 +2,15 @@
 
 ![Build progression](docs/diagrams/build_progression.png)
 
+## v4.3.3: Picker, pointers and one-page memo
+
+- Clicking the example that is already selected keeps it selected. Before, the highlight cleared while the result stayed.
+- Below 1,100 px the example picker gets its own row, so its last option no longer runs off the page.
+- The Method tab points to docs/METHODOLOGY.md for the step rules and to `model/packaging.py` for the packaging limit. The README never held either.
+- The revenue formula covers the platform commit. End labels on the margin chart sit further apart.
+- The sample approval memo fits on one page and says “per M” throughout.
+- The pricing memo adds the compliant-terms search. The README and ASSUMPTIONS.md say where the API commit example differs.
+
 ## v4.3.2: Chart note
 
 - The note under the margin chart says overage below the floor earns less than the target. It no longer says each token dilutes margin, which the flat line at default settings contradicted.

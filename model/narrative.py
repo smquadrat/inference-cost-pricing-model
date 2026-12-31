@@ -321,8 +321,8 @@ def deal_memo(
     lines = [
         f"DEAL DESK APPROVAL MEMO: {deal_name} (synthetic deal)",
         f"Status: {line.chip}",
-        f"  {line.full}",
-        f"  {flip}",
+        f"  {line.full}".replace("per unit", per),
+        f"  {flip}".replace("per unit", per),
         "",
         "Terms as entered",
         f"  Term: {terms.contract_term_months} months",

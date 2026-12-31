@@ -29,6 +29,11 @@ CSS = f"""
 header[data-testid="stHeader"] {{ display: none; }}
 /* Segmented controls wrap instead of truncating a label at narrow widths. */
 [data-testid="stButtonGroup"] {{ flex-wrap: wrap; }}
+/* Below 1,100 px the example picker gets its own row, so its last option never runs off the page. */
+@media (max-width: 1100px) {{
+  [data-testid="stHorizontalBlock"]:has(.st-key-p) {{ flex-direction: column; align-items: flex-start; }}
+  [data-testid="stHorizontalBlock"]:has(.st-key-p) > [data-testid="stColumn"] {{ width: 100%; flex: none; }}
+}}
 [data-testid="stButtonGroup"] button p {{ white-space: nowrap; overflow: visible; text-overflow: clip; }}
 .stMainBlockContainer {{ padding: 1.25rem 2.5rem 3rem; max-width: 1240px; }}
 .stMainBlockContainer [data-testid="stVerticalBlock"] {{ gap: 0.6rem; }}

@@ -281,7 +281,10 @@ def test_memo_is_built_from_the_first_screen_objects():
     for s in SCENARIOS.values():
         r, sr, lv, line, flip = _copy(s)
         memo = deal_memo(s.name, s.deal, r, line, flip, sr, lv, s.unit_label)
-        assert line.full in memo and flip in memo
+        # The memo says the usage unit where the first screen says "per unit".
+        per = "per M" if s.unit_label.startswith("M ") else f"per {s.unit_label}"
+        assert line.full.replace("per unit", per) in memo and flip.replace("per unit", per) in memo
+        assert "per unit" not in memo
         assert f"Status: {line.chip}" in memo and line.chip == APPROVER_SHORT[r.status]
         assert "NRR" not in memo and "seat price to" not in memo
         assert "Cheapest terms that pass, by contract term" in memo and "compliant" not in memo.lower()

@@ -52,8 +52,8 @@ into terms a buyer could sign.
 
 **How to read it.** The page opens with how a deal is approved: four checks (gross margin, discount, CAC payback and
 the overage floor) and who signs when one fails. The badge on the verdict names that person: Rep can sign, Deal desk
-sign-off or VP Finance sign-off. At default settings three of the four checks fail, so the deal desk signs off. The row
-under the verdict shows each check against its limit. The three numbers are net contract value, gross profit and the
+sign-off or VP Finance sign-off. The example deal earns 71.3% at forecast usage against a 75% target. At default
+settings three of the four checks fail, so the deal desk signs off. The row under the verdict shows each check against its limit. The three numbers are net contract value, gross profit and the
 cheapest terms that pass every check (about $366K a year on a 36-month term, 6.5% above the terms as written). Beside
 the deal controls, one chart shows margin as usage grows from the included pool to four times forecast and a waterfall
 walks from list price to gross profit. **Cheapest terms that pass** gives the fix at 12, 24 and 36 months, each with
@@ -83,7 +83,8 @@ table (`data/benchmarks.json`, sources in [ASSUMPTIONS.md](docs/ASSUMPTIONS.md))
 
 - Prices seat, usage-based, prepaid commitment and hybrid deals, including ramps and price locks.
 - Costs inference from the input and output token mix, prompt caching and the share of traffic
-  sent to a smaller model, using public Anthropic and OpenAI list prices.
+  sent to a smaller model, using public Anthropic and OpenAI list prices. The API commit example
+  uses an assumed serving cost instead.
 - **Finds the overage floor.** Below it, extra usage earns less than the target, so margin ends up under
   target however much the customer grows. A bigger or smaller discount does not change that. The
   overage price or the seat price has to move.
