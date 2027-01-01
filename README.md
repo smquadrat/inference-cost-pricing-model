@@ -33,7 +33,7 @@ authority and fix an over-limit deal by pulling the discount back. On 2,430 synt
 The deals and policy thresholds are synthetic. Model and product prices come from public list pages,
 checked on December 27, 2026. See [Limitations](#limitations) before reading anything into the figures.
 
-The deal-desk example in my essay [Cheap tokens change who wins](https://sebastianquadrat.com/writing/cheap-tokens-change-who-wins/)
+The overage check in my essay [Cheap tokens change who wins](https://sebastianquadrat.com/writing/cheap-tokens-change-who-wins/)
 comes from this model. [A short summary of the model](https://sebastianquadrat.com/work/#pricing) is on my website.
 
 ![Overview: deal terms and usage go in, the model prices and tests the deal and each deal leaves with an approver and proposed changes](docs/diagrams/overview.png)
